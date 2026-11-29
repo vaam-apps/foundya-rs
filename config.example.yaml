@@ -1,0 +1,24 @@
+# foundya's one configuration file (crates/foundya-config/README.md). Secrets are ${ENV} references, never values.
+version: 1
+instance: foundya # this instance's name: what the mesh's visited set holds
+listen: 0.0.0.0:8080 # HOST and PORT, when set, replace the address and the port
+public_url: http://foundya.search.svc:8080/mcp # how clients reach /mcp; its host and port are the Host it accepts
+# allowed_hosts: [] # more Host values to accept
+log: info
+
+limits:
+  engine_timeout: 4s
+  deadline: 8s
+  max_results: 20
+  max_hops: 1
+
+auth:
+  tokens: ["${FOUNDYA_TOKEN}"] # 24 characters or more
+  # anonymous: true            # only where nothing outside the cluster can reach the listener
+
+engines:
+  - kind: brave
+    api_key: "${BRAVE_API_KEY}"
+    weight: 2
+  - kind: wikipedia
+    language: en

@@ -1,0 +1,32 @@
+# foundya-config
+
+The one YAML configuration file of foundya-rs. `Config::parse(yaml, &env)` returns a validated `Config` or a
+`ConfigError` that names a field or a variable and never a value.
+
+```yaml
+version: 1
+instance: foundya            # this instance's name, what the mesh's visited set holds
+listen: 0.0.0.0:8080         # HOST and PORT, when set, replace the address and the port
+public_url: http://foundya.search.svc:8080/mcp   # how clients reach /mcp; its host[:port] is the Host it accepts
+allowed_hosts: []            # more Host values to accept (a probe by pod address)
+log: info                    # a tracing filter directive
+limits:                      # all optional
+  engine_timeout: 4s         # 500ms, 4s or 2m
+  deadline: 8s               # the whole search
+  max_results: 20            # 1 to 50
+  max_hops: 1                # 0 to 4: the hops a request with none stated may make
+auth:                        # required; exactly one of:
+  tokens: ["${FOUNDYA_TOKEN}"]   # bearer tokens of 24 characters or more
+  # anonymous: true              # only where nothing outside the cluster can reach the listener
+engines:                     # at least one; each may set `id` and `weight` (0.01 to 100)
+  - kind: brave
+    api_key: "${BRAVE_API_KEY}"
+  - kind: wikipedia
+    language: en
+```
+
+* A secret field is exactly `${NAME}` (`A-Z`, `0-9`, `_`): its value comes from the environment variable `NAME`. A literal
+  secret is refused, so a key is never in git by accident.
+* Unknown keys are errors at every level. `HOST` and `PORT` are the only variables read that the file does not name.
+
+Tests: `cargo test -p foundya-config`.

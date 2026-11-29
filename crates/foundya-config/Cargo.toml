@@ -1,0 +1,19 @@
+[package]
+name = "foundya-config"
+description = "The one YAML configuration file of foundya-rs: parsed, validated, secrets resolved from ${ENV} references."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+foundya-domain.workspace = true
+serde.workspace = true
+serde-saphyr.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

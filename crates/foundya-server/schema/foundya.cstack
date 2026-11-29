@@ -1,0 +1,81 @@
+// The API of foundya-rs (ADR 0001), served by CrateStack 0.20.6: procedures only, no database.
+//
+// `webSearch` is both a REST procedure and the MCP tool `web_search`. Both go through the same generated policy check
+// and the same body in `src/procedures.rs`.
+//
+// Who: a caller is whoever presented a configured bearer token (`auth().sub` is the fixed word `caller`), or anyone
+// when the configuration says `anonymous: true`.
+
+datasource db {
+  provider = "none"
+}
+
+mcp {
+  expose = [tools]
+}
+
+auth Principal {
+  sub String
+}
+
+// The mesh's loop guard. A caller that is itself a foundya instance sends it; a person or an agent leaves it out.
+type HopState {
+  // Hops left: how many more instances an upstream may call.
+  remaining Int @range(min: 0, max: 8)
+  // The instances the request has passed through, the first caller first.
+  visited String[]
+}
+
+type SearchArgs {
+  // What to search for: 1 to 400 characters.
+  query String @length(min: 1, max: 400)
+  // How many results, 1 to 50 (default 10).
+  limit Int? @range(min: 1, max: 50)
+  // A language tag such as en or fr.
+  language String? @length(min: 2, max: 8)
+  // Rerank the best candidates with the configured model. Off by default; ignored when none is configured.
+  rerank Boolean?
+  // Set by another foundya instance calling this one as an upstream.
+  hops HopState?
+  // The most milliseconds the caller can wait; can only lower this instance's own deadline.
+  budgetMs Int? @range(min: 1, max: 600000)
+}
+
+type SearchHit {
+  url String
+  title String
+  snippet String
+  // The engines that returned it.
+  engines String[]
+  // The fused score (or the reranker's): comparable within one answer only.
+  score Float
+}
+
+// What one engine did, so that an empty answer always says why.
+type EngineReport {
+  engine String
+  // scrape, api, upstream or index
+  kind String
+  // answered, or the error class: invalid, unavailable, throttled, misconfigured, internal
+  status String
+  // How many hits, when it answered.
+  count Int?
+  // A fixed phrase saying what went wrong, when it did not.
+  reason String?
+  millis Int
+}
+
+type SearchResult {
+  results SearchHit[]
+  engines EngineReport[]
+  // off, not_configured, applied or failed
+  rerank String
+  // This instance's name.
+  instance String
+}
+
+/// Searches the web through every configured engine at once, merges the answers by reciprocal rank fusion and returns
+/// them with a report per engine.
+procedure webSearch(args: SearchArgs): SearchResult
+  @allow(auth() != null)
+  @mcp(tool: "web_search", description: "Search the web. Returns merged, deduplicated results (url, title, snippet, the engines that found it) and a report per engine saying which answered and which did not, and why.")
