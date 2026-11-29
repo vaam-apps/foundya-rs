@@ -1,0 +1,5 @@
+# expect: autoscaling.maxReplicas: must not be below minReplicas
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 2

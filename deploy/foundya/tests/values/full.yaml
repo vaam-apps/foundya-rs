@@ -1,7 +1,8 @@
 image:
   tag: 0.0.1
   digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-replicaCount: 2
+autoscaling:
+  enabled: true
 podDisruptionBudget:
   enabled: true
 secretEnv:

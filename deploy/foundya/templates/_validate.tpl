@@ -42,7 +42,18 @@ by deployment.yaml.
 {{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.allowFrom) -}}
 {{- fail "networkPolicy.allowFrom: is required when networkPolicy.enabled; an empty list would admit nobody" -}}
 {{- end -}}
-{{- if and .Values.podDisruptionBudget.enabled (le (int .Values.replicaCount) 1) -}}
-{{- fail "podDisruptionBudget.enabled: needs replicaCount above 1, or it would block every drain" -}}
+{{- if .Values.autoscaling.enabled -}}
+{{- if lt (int .Values.autoscaling.minReplicas) 1 -}}
+{{- fail "autoscaling.minReplicas: must be at least 1" -}}
+{{- end -}}
+{{- if gt (int .Values.autoscaling.minReplicas) (int .Values.autoscaling.maxReplicas) -}}
+{{- fail "autoscaling.maxReplicas: must not be below minReplicas" -}}
+{{- end -}}
+{{- if not (dig "requests" "cpu" "" .Values.resources) -}}
+{{- fail "autoscaling.enabled: needs resources.requests.cpu, since a utilisation target is a share of the request" -}}
+{{- end -}}
+{{- end -}}
+{{- if and .Values.podDisruptionBudget.enabled (le (int .Values.podDisruptionBudget.maxUnavailable) 0) -}}
+{{- fail "podDisruptionBudget.maxUnavailable: must be at least 1, or the budget blocks every drain" -}}
 {{- end -}}
 {{- end -}}

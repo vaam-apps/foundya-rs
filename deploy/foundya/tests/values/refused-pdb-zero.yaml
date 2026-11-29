@@ -1,0 +1,4 @@
+# expect: podDisruptionBudget.maxUnavailable: must be at least 1
+podDisruptionBudget:
+  enabled: true
+  maxUnavailable: 0

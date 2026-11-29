@@ -73,10 +73,18 @@ networkPolicy:
     - 192.168.0.0/16
     - 198.18.0.0/15
 
-podDisruptionBudget:
-  # -- Only with more than one replica.
+autoscaling:
+  # -- A HorizontalPodAutoscaler on CPU. The Deployment then renders no `replicas`: the autoscaler owns the count
+  # (`replicaCount` is not used). Needs `resources.requests.cpu`.
   enabled: false
-  minAvailable: 1
+  minReplicas: 1
+  maxReplicas: 3
+  targetCPUUtilizationPercentage: 70
+
+podDisruptionBudget:
+  # -- `maxUnavailable`, not `minAvailable`: at one pod a `minAvailable` of 1 would block every node drain.
+  enabled: false
+  maxUnavailable: 1
 
 podAnnotations: {}
 nodeSelector: {}

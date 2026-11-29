@@ -6,7 +6,7 @@ metadata:
   labels:
     {{- include "foundya.labels" . | nindent 4 }}
 spec:
-  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
+  maxUnavailable: {{ .Values.podDisruptionBudget.maxUnavailable }}
   selector:
     matchLabels:
       {{- include "foundya.selectorLabels" . | nindent 6 }}
