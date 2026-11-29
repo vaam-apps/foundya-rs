@@ -64,7 +64,7 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "warn"
 expect_used = "warn"
-# A std lock guard held across an `.await` can deadlock the runtime; use a `tokio::sync` lock there (rule 5).
+# No std lock exists here (clippy.toml, ADR 0003); this stays as a second net against a guard held across an `.await`.
 await_holding_lock = "deny"
 
 # The release binary is the image's: thin LTO and one codegen unit make it smaller and faster, and `strip` drops the

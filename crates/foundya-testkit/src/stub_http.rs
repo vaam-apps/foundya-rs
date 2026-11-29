@@ -1,12 +1,14 @@
 //! A server on `127.0.0.1` that answers what a test says and records what it was asked.
 
 use std::net::SocketAddr;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 use axum::Router;
 use axum::body::{Body, to_bytes};
 use axum::http::{HeaderName, HeaderValue, Request, StatusCode, header};
 use axum::response::Response;
+
+use crate::cell::Log;
 
 /// One request the stub received.
 #[derive(Clone, Debug)]
@@ -106,7 +108,7 @@ type Handler = dyn Fn(&Recorded) -> StubResponse + Send + Sync;
 /// A loopback HTTP server. It stops when dropped.
 pub struct StubServer {
     addr: SocketAddr,
-    seen: Arc<Mutex<Vec<Recorded>>>,
+    seen: Arc<Log<Recorded>>,
     task: tokio::task::JoinHandle<()>,
 }
 
@@ -121,7 +123,7 @@ impl StubServer {
         handler: impl Fn(&Recorded) -> StubResponse + Send + Sync + 'static,
     ) -> Self {
         let handler: Arc<Handler> = Arc::new(handler);
-        let seen: Arc<Mutex<Vec<Recorded>>> = Arc::default();
+        let seen: Arc<Log<Recorded>> = Arc::default();
         let log = Arc::clone(&seen);
         let app = Router::new().fallback(move |request: Request<Body>| {
             let handler = Arc::clone(&handler);
@@ -145,9 +147,7 @@ impl StubServer {
                         .collect(),
                     body: String::from_utf8_lossy(&bytes).into_owned(),
                 };
-                if let Ok(mut log) = log.lock() {
-                    log.push(recorded.clone());
-                }
+                log.push(recorded.clone());
                 let answer = handler(&recorded);
                 if !answer.delay.is_zero() {
                     tokio::time::sleep(answer.delay).await;
@@ -189,7 +189,7 @@ impl StubServer {
     /// The requests received, oldest first.
     #[must_use]
     pub fn requests(&self) -> Vec<Recorded> {
-        self.seen.lock().map(|s| s.clone()).unwrap_or_default()
+        self.seen.all()
     }
 }
 

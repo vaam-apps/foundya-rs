@@ -13,4 +13,6 @@ Conformance suites for foundya's ports, scripted fakes, and a loopback HTTP stub
   answer (`json`, `html`, `status`, `after(delay)`, `with_header`), and `requests()` returns what it was asked. An adapter is
   tested against bytes it parses, never against the network.
 
+`StubEngine` and `StubServer` record what they were asked in a `tokio::sync::watch` used as a cell, not in a lock of `std`'s (ADR 0003).
+
 Tests: `cargo test -p foundya-testkit`.
