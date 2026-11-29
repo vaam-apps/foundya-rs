@@ -7,7 +7,7 @@ use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
 use foundya_config::{Config, EngineConfig};
 use foundya_core::{EngineSlot, Searcher, Settings};
@@ -123,12 +123,8 @@ async fn shutdown() {
 async fn main() -> Result<()> {
     let cli = Cli::parse();
     // reqwest is built with `rustls-no-provider`: the process names the one provider, ring, before any client exists.
-    if rustls::crypto::ring::default_provider()
-        .install_default()
-        .is_err()
-    {
-        bail!("a TLS crypto provider is already installed");
-    }
+    // An `Err` only says a provider is already installed, which is fine; it is never propagated.
+    let _ = rustls::crypto::ring::default_provider().install_default();
     match cli.command {
         Command::Check { config } => {
             let config = load(&config)?;
@@ -149,12 +145,6 @@ async fn main() -> Result<()> {
                 )
                 .with_writer(std::io::stderr)
                 .init();
-            if rustls::crypto::ring::default_provider()
-                .install_default()
-                .is_err()
-            {
-                bail!("a TLS crypto provider is already installed");
-            }
             let searcher = Arc::new(searcher(&config)?);
             let options = ServerOptions {
                 public_url: Url::parse(&config.public_url).context("public_url")?,
