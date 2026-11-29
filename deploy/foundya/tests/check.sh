@@ -46,7 +46,8 @@ printf 'Cargo.toml %s, Chart.yaml version %s, appVersion %s\n' "$cargo_version" 
 # name|values file (empty: the defaults)|render-check flags
 accepted="defaults||
 full|$here/values/full.yaml|--require-digest
-anonymous|$here/values/anonymous.yaml|"
+anonymous|$here/values/anonymous.yaml|
+netpol|$here/values/netpol.yaml|"
 
 printf '%s\n' "$accepted" | while IFS='|' read -r name values flags; do
     step "accepted: $name"

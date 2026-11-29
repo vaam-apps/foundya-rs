@@ -39,6 +39,9 @@ by deployment.yaml.
 {{- fail (printf "secretEnv[%d].name: HOST and PORT are read by foundya itself; do not set them from a Secret" $i) -}}
 {{- end -}}
 {{- end -}}
+{{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.allowFrom) -}}
+{{- fail "networkPolicy.allowFrom: is required when networkPolicy.enabled; an empty list would admit nobody" -}}
+{{- end -}}
 {{- if and .Values.podDisruptionBudget.enabled (le (int .Values.replicaCount) 1) -}}
 {{- fail "podDisruptionBudget.enabled: needs replicaCount above 1, or it would block every drain" -}}
 {{- end -}}

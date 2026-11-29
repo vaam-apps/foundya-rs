@@ -56,6 +56,23 @@ resources:
   limits:
     memory: 256Mi
 
+networkPolicy:
+  # -- A NetworkPolicy: in, only `allowFrom` on the service port; out, DNS and the public internet on 443 and 80
+  # (the engines), never `egressExcept`. Off by default; a cluster that enforces policies should turn it on.
+  enabled: false
+  # -- NetworkPolicy `from` entries (podSelector, namespaceSelector, ipBlock). Required when enabled.
+  allowFrom: []
+  # -- Private ranges the egress excludes, so foundya cannot reach the cluster or its metadata service.
+  egressExcept:
+    - 10.0.0.0/8
+    - 100.64.0.0/10
+    - 127.0.0.0/8
+    - 169.254.0.0/16
+    - 172.16.0.0/12
+    - 192.0.0.0/24
+    - 192.168.0.0/16
+    - 198.18.0.0/15
+
 podDisruptionBudget:
   # -- Only with more than one replica.
   enabled: false
