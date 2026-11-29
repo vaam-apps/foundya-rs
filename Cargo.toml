@@ -66,3 +66,10 @@ unwrap_used = "warn"
 expect_used = "warn"
 # A std lock guard held across an `.await` can deadlock the runtime; use a `tokio::sync` lock there (rule 5).
 await_holding_lock = "deny"
+
+# The release binary is the image's: thin LTO and one codegen unit make it smaller and faster, and `strip` drops the
+# symbols the distroless image never uses. The image build (docker/foundya) uses this profile for the chef cook and the build.
+[profile.release]
+lto = "thin"
+codegen-units = 1
+strip = true
