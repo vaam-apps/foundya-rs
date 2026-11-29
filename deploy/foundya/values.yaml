@@ -1,0 +1,67 @@
+# foundya: one stateless Deployment, one Service, one ConfigMap holding foundya's YAML configuration file. The chart
+# holds no secret: a secret is an environment variable taken from a Secret that already exists, which the file refers to
+# as `${NAME}`.
+
+image:
+  repository: ghcr.io/vaam-apps/foundya-rs
+  # -- Empty: the chart's appVersion. `latest` is refused.
+  tag: ""
+  # -- The image's index digest. release.yml writes it into the published chart; keep the marker's comment.
+  digest: "" # digest: set by release.yml
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# -- Environment variables taken from existing Secrets: `{name, secretName, key}`. The configuration refers to them as
+# `${NAME}`. The chart never makes a Secret.
+secretEnv: []
+#  - name: FOUNDYA_TOKEN
+#    secretName: foundya
+#    key: token
+#  - name: BRAVE_API_KEY
+#    secretName: foundya
+#    key: brave-api-key
+
+# -- Allows `auth.anonymous: true` in `config`. Refused otherwise: only for a service no one outside the cluster can reach.
+allowAnonymous: false
+
+# -- foundya's configuration file (crates/foundya-config/README.md), as values. `version`, `listen` and, when unset,
+# `public_url` (`http://<service>.<namespace>.svc:<port>/mcp`) are written by the chart. Required: `instance`, `auth`,
+# `engines`.
+config:
+  instance: foundya
+  log: info
+  limits:
+    engine_timeout: 4s
+    deadline: 8s
+    max_results: 20
+    max_hops: 1
+  auth:
+    tokens: ["${FOUNDYA_TOKEN}"]
+  engines:
+    - kind: brave
+      api_key: "${BRAVE_API_KEY}"
+      weight: 2
+    - kind: wikipedia
+      language: en
+
+service:
+  type: ClusterIP
+  port: 8080
+
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    memory: 256Mi
+
+podDisruptionBudget:
+  # -- Only with more than one replica.
+  enabled: false
+  minAvailable: 1
+
+podAnnotations: {}
+nodeSelector: {}
+tolerations: []
+affinity: {}

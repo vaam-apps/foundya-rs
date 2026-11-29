@@ -1,0 +1,219 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The toolchain CI builds with. The MSRV job uses `rust-version` of Cargo.toml instead.
+  RUST_TOOLCHAIN: "1.98.1"
+
+jobs:
+  fmt:
+    name: Format
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: rustfmt
+      - run: cargo fmt --all --check
+
+  clippy:
+    name: Clippy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo clippy --workspace --all-targets --locked -- -D warnings
+
+  test:
+    name: Test and docs
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      RUSTDOCFLAGS: -D warnings
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-14
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      # No test reaches the network: an engine is tested against foundya-testkit's loopback stub.
+      - run: cargo test --workspace --locked
+      - run: cargo doc --workspace --no-deps --locked
+
+  schema:
+    name: Schema (CrateStack)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # The CLI must be the release the crates are pinned to (Cargo.toml, `cratestack`).
+      CRATESTACK_REQUIRE_VERSION: "0.20.6"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Install the CrateStack CLI
+        run: npm install --global @cratestack/cli@0.20.6
+      - name: The schema checks
+        run: cratestack check --schema crates/foundya-server/schema/foundya.cstack
+
+  deny:
+    name: Dependencies (cargo deny)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: EmbarkStudios/cargo-deny-action@81891abc19297b21343b15ef67dc61e4aea74fda # v2.1.4 (cargo-deny 0.22.1)
+        with:
+          command: check
+
+  msrv:
+    name: MSRV
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Read rust-version from Cargo.toml
+        id: msrv
+        run: |
+          msrv=$(sed -n 's/^rust-version = "\(.*\)"$/\1/p' Cargo.toml)
+          test -n "$msrv"
+          echo "version=$msrv" >> "$GITHUB_OUTPUT"
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master, 2026-11-14
+        with:
+          toolchain: ${{ steps.msrv.outputs.version }}
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - run: cargo check --workspace --all-targets --locked
+
+  image:
+    name: Image (${{ matrix.arch }}, static musl build and smoke test)
+    # On pull requests; on main, release.yml builds the same stages and pushes. Nothing is pushed here. One job per
+    # architecture on a runner of that architecture, as release.yml does: `x86_64-unknown-linux-musl` and
+    # `aarch64-unknown-linux-musl` (ADR 0002).
+    if: github.event_name == 'pull_request'
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+            docker: linux/amd64
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+            docker: linux/arm64
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f # v3.12.0
+      # The `smoke` stage builds the static binary `--locked` (and fails if it is not static) and runs `--version` and
+      # `--help` on the runtime base, distroless/static, as the runtime user. Read-only cache: main's builds (release.yml) write it.
+      - name: Smoke test
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/foundya/Dockerfile
+          target: smoke
+          platforms: ${{ matrix.docker }}
+          push: false
+          cache-from: type=gha,scope=foundya-${{ matrix.arch }}
+      # The runtime stage, loaded into the runner's Docker so the next step can run it.
+      - name: The runtime stage builds
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: .
+          file: docker/foundya/Dockerfile
+          target: runtime
+          platforms: ${{ matrix.docker }}
+          load: true
+          tags: foundya:ci
+          push: false
+          cache-from: type=gha,scope=foundya-${{ matrix.arch }}
+      # `--version` and `--help` never touch the network. This runs `serve` itself from the static image, on this runner's
+      # architecture (the musl binary is otherwise never run: the tests run the glibc host build). The configuration is
+      # anonymous and holds one engine that is only contacted when asked, so nothing leaves the runner.
+      - name: Serve from the image
+        run: |
+          set -euo pipefail
+          cat > "${RUNNER_TEMP}/config.yaml" <<'YAML'
+          version: 1
+          instance: ci
+          listen: 0.0.0.0:8080
+          public_url: http://127.0.0.1:8080/mcp
+          auth:
+            anonymous: true
+          engines:
+            - kind: wikipedia
+          YAML
+          chmod 0644 "${RUNNER_TEMP}/config.yaml"
+          docker run --rm -v "${RUNNER_TEMP}/config.yaml:/etc/foundya/config.yaml:ro" foundya:ci check
+          docker run -d --name fy --network host -v "${RUNNER_TEMP}/config.yaml:/etc/foundya/config.yaml:ro" foundya:ci serve
+          ok=0
+          for _ in $(seq 1 30); do
+            if curl -fsS http://127.0.0.1:8080/readyz > /dev/null 2>&1; then ok=1; break; fi
+            sleep 1
+          done
+          docker logs fy
+          [ "$ok" = 1 ] || { echo "::error::the static image's serve never answered /readyz"; exit 1; }
+          curl -fsS http://127.0.0.1:8080/healthz
+          # SIGTERM is how Kubernetes stops a pod: the service must exit 0.
+          docker stop -t 20 fy > /dev/null
+          [ "$(docker inspect -f '{{.State.ExitCode}}' fy)" = 0 ] || { echo "::error::serve did not exit 0 on SIGTERM"; exit 1; }
+
+  chart:
+    name: Helm chart
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      # kubeconform v0.8.0, linux-amd64: the sha256 its release's CHECKSUMS file lists (verified 2026-11-27).
+      KUBECONFORM_VERSION: v0.8.0
+      KUBECONFORM_SHA256: 9bc2bffbf71f261128533edaf912153948b7ff238f9a531ae6d34466ec287883
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: azure/setup-helm@2f5e7bc67f1f9972ab16657bb795f36d8f04de0e # v5.1.0
+        with:
+          version: v4.3.2
+      - name: Install kubeconform
+        run: |
+          set -euo pipefail
+          curl -fsSLo "${RUNNER_TEMP}/kubeconform.tar.gz" \
+            "https://github.com/yannh/kubeconform/releases/download/${KUBECONFORM_VERSION}/kubeconform-linux-amd64.tar.gz"
+          echo "${KUBECONFORM_SHA256}  ${RUNNER_TEMP}/kubeconform.tar.gz" | sha256sum -c -
+          mkdir -p "${RUNNER_TEMP}/bin"
+          tar -xzf "${RUNNER_TEMP}/kubeconform.tar.gz" -C "${RUNNER_TEMP}/bin" kubeconform
+          echo "${RUNNER_TEMP}/bin" >> "$GITHUB_PATH"
+      # Lint, the values matrix, render-check.sh and kubeconform on each render, the refused values, and the
+      # versions of Cargo.toml and Chart.yaml in agreement.
+      - run: sh deploy/foundya/tests/check.sh

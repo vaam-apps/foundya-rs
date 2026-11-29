@@ -1,0 +1,9 @@
+target
+.git
+.github
+.agents
+.claude
+.goose
+.kiro
+deploy
+docs

@@ -1,0 +1,7 @@
+allowAnonymous: true
+config:
+  auth:
+    tokens: null
+    anonymous: true
+  engines:
+    - kind: wikipedia
