@@ -1,0 +1,25 @@
+[package]
+name = "foundya-core"
+description = "The search service of foundya-rs: fans a query out to engines under one deadline, merges with Reciprocal Rank Fusion, optionally reranks."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+foundya-domain.workspace = true
+foundya-ports.workspace = true
+foundya-merge.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing.workspace = true
+
+[dev-dependencies]
+foundya-testkit.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "test-util", "time"] }
+
+[lints]
+workspace = true

@@ -1,0 +1,17 @@
+[package]
+name = "foundya-ports"
+description = "The ports of foundya-rs: Engine and Reranker. Traits only; no implementation type in a signature."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+foundya-domain.workspace = true
+async-trait.workspace = true
+
+[lints]
+workspace = true

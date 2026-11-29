@@ -1,0 +1,68 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/foundya-domain",
+    "crates/foundya-ports",
+    "crates/foundya-testkit",
+    "crates/foundya-merge",
+    "crates/foundya-http",
+    "crates/foundya-engine-brave",
+    "crates/foundya-engine-wikipedia",
+    "crates/foundya-core",
+    "crates/foundya-config",
+    "crates/foundya-server",
+    "bin/foundya",
+]
+
+[workspace.package]
+version = "0.0.1" # x-release-please-version
+edition = "2024"
+# The MSRV: CrateStack 0.20.6 declares rust-version 1.98.0. CI's MSRV job checks it.
+rust-version = "1.98"
+license = "Apache-2.0"
+repository = "https://github.com/vaam-apps/foundya-rs"
+publish = false
+
+[workspace.dependencies]
+foundya-domain = { path = "crates/foundya-domain" }
+foundya-ports = { path = "crates/foundya-ports" }
+foundya-testkit = { path = "crates/foundya-testkit" }
+foundya-merge = { path = "crates/foundya-merge" }
+foundya-http = { path = "crates/foundya-http" }
+foundya-engine-brave = { path = "crates/foundya-engine-brave" }
+foundya-engine-wikipedia = { path = "crates/foundya-engine-wikipedia" }
+foundya-core = { path = "crates/foundya-core" }
+foundya-config = { path = "crates/foundya-config" }
+foundya-server = { path = "crates/foundya-server" }
+
+anyhow = "1.0.105"
+# The trait objects of the ports: `Vec<Arc<dyn Engine>>` needs a boxed future.
+async-trait = "0.1.92"
+axum = { version = "0.8.9", default-features = false, features = ["http1", "json", "tokio", "query"] }
+clap = { version = "4.6.7", default-features = false, features = ["std", "derive", "help", "usage", "error-context", "suggestions", "color", "wrap_help"] }
+# CrateStack, the server (ADR 0001): procedures only, no database, and the MCP feature. `cratestack-api` has no sqlx
+# in its dependency graph under any feature. Its crates require each other exactly.
+cratestack = { package = "cratestack-api", version = "=0.20.6", default-features = false, features = ["codec-json", "decimal-rust-decimal", "mcp"] }
+# reqwest 0.13, as CrateStack's client builds it: rustls with no provider of its own; `foundya` installs ring.
+reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "gzip", "charset"] }
+rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
+serde = { version = "1.0.229", default-features = false, features = ["std", "derive"] }
+# The YAML configuration (ADR 0001): pure Rust, a budget on what a document may cost, duplicate keys refused.
+serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
+serde_json = "1.0.154"
+subtle = "2.6.1"
+thiserror = "2.0.21"
+tokio = { version = "1.54.1" }
+tower = { version = "0.5.3", default-features = false, features = ["util"] }
+tracing = { version = "0.1.44", default-features = false, features = ["std", "attributes"] }
+tracing-subscriber = { version = "0.3.23", default-features = false, features = ["std", "fmt", "ansi", "env-filter"] }
+url = "2.5.9"
+
+[workspace.lints.rust]
+unsafe_code = "forbid"
+
+[workspace.lints.clippy]
+unwrap_used = "warn"
+expect_used = "warn"
+# A std lock guard held across an `.await` can deadlock the runtime; use a `tokio::sync` lock there (rule 5).
+await_holding_lock = "deny"

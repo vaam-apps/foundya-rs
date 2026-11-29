@@ -1,0 +1,17 @@
+image:
+  tag: 0.0.1
+  digest: sha256:0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+autoscaling:
+  enabled: true
+podDisruptionBudget:
+  enabled: true
+secretEnv:
+  - name: FOUNDYA_TOKEN
+    secretName: foundya
+    key: token
+  - name: BRAVE_API_KEY
+    secretName: foundya
+    key: brave-api-key
+config:
+  public_url: https://search.example.test/mcp
+  allowed_hosts: ["foundya.search.svc:8080"]

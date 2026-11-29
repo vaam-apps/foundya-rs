@@ -1,0 +1,3 @@
+# expect: networkPolicy.allowFrom: is required
+networkPolicy:
+  enabled: true

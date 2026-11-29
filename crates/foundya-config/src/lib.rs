@@ -1,0 +1,580 @@
+//! The one YAML configuration file of foundya-rs (ADR 0001).
+//!
+//! * **One file.** Nothing is configured by environment variable except `HOST` and `PORT` (the listen address, for a
+//!   platform that sets them) and the variables the file itself names.
+//! * **Secrets are references.** A secret field holds exactly `${NAME}`; the value is read from the environment `NAME`
+//!   when the file is loaded. A literal secret in the file is refused, so a key is never in git by accident. A missing
+//!   variable is an error naming the variable, never a value.
+//! * **Unknown keys are errors**, at every level, and so is a file with no `auth`: nothing is open by default.
+//!
+//! `Config::parse(yaml, env)` takes the environment as a function, so tests never touch the process's.
+
+use std::net::SocketAddr;
+use std::time::Duration;
+
+use foundya_domain::{EngineId, InstanceId, Secret};
+use serde::Deserialize;
+
+/// Why the configuration was refused. It names a field or a variable, never a value.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+pub enum ConfigError {
+    /// The file is not the YAML this schema describes.
+    #[error("the configuration cannot be read: {0}")]
+    Syntax(String),
+    /// A field holds a value this schema refuses.
+    #[error("{field}: {reason}")]
+    Invalid {
+        /// The field.
+        field: String,
+        /// Why.
+        reason: &'static str,
+    },
+    /// A `${NAME}` reference names a variable that is not set.
+    #[error("{field}: the environment variable {name} is not set")]
+    MissingVariable {
+        /// The field.
+        field: String,
+        /// The variable's name.
+        name: String,
+    },
+}
+
+fn invalid(field: impl Into<String>, reason: &'static str) -> ConfigError {
+    ConfigError::Invalid {
+        field: field.into(),
+        reason,
+    }
+}
+
+// ---- The file, as written ----
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct File {
+    version: u32,
+    instance: String,
+    listen: Option<String>,
+    public_url: Option<String>,
+    #[serde(default)]
+    allowed_hosts: Vec<String>,
+    log: Option<String>,
+    #[serde(default)]
+    limits: RawLimits,
+    auth: Option<RawAuth>,
+    #[serde(default)]
+    engines: Vec<RawEngine>,
+}
+
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawLimits {
+    engine_timeout: Option<String>,
+    deadline: Option<String>,
+    max_results: Option<usize>,
+    max_hops: Option<u8>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawAuth {
+    tokens: Option<Vec<String>>,
+    anonymous: Option<bool>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
+enum RawEngine {
+    Brave {
+        id: Option<String>,
+        api_key: String,
+        weight: Option<f64>,
+    },
+    Wikipedia {
+        id: Option<String>,
+        language: Option<String>,
+        weight: Option<f64>,
+    },
+}
+
+// ---- The configuration, validated ----
+
+/// Who may call.
+#[derive(Clone, Debug)]
+pub enum AuthConfig {
+    /// A caller must send one of these as `Authorization: Bearer <token>`.
+    Tokens(Vec<Secret>),
+    /// Anyone who can reach the listener. Only for a service no one outside the cluster can reach; it is a choice the
+    /// file must make out loud (`anonymous: true`).
+    Anonymous,
+}
+
+/// One engine to build.
+#[derive(Clone, Debug)]
+pub enum EngineConfig {
+    /// The Brave Search API.
+    Brave {
+        /// The engine's name.
+        id: EngineId,
+        /// The subscription token.
+        api_key: Secret,
+        /// Its weight in the merge.
+        weight: f64,
+    },
+    /// Wikipedia's search API.
+    Wikipedia {
+        /// The engine's name.
+        id: EngineId,
+        /// The default edition.
+        language: String,
+        /// Its weight in the merge.
+        weight: f64,
+    },
+}
+
+/// The limits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Limits {
+    /// The longest one engine may take.
+    pub engine_timeout: Duration,
+    /// The longest a whole search may take.
+    pub deadline: Duration,
+    /// The most results an answer holds.
+    pub max_results: usize,
+    /// The hops a request with none stated may make.
+    pub max_hops: u8,
+}
+
+/// The validated configuration.
+#[derive(Clone, Debug)]
+pub struct Config {
+    /// This instance's name.
+    pub instance: InstanceId,
+    /// Where to listen.
+    pub listen: SocketAddr,
+    /// The URL clients reach the MCP endpoint at (its host and port are the `Host` it accepts).
+    pub public_url: String,
+    /// More `Host` values to accept (`host` or `host:port`).
+    pub allowed_hosts: Vec<String>,
+    /// The `tracing` filter directive, such as `info` or `foundya_core=debug,info`.
+    pub log: String,
+    /// The limits.
+    pub limits: Limits,
+    /// Who may call.
+    pub auth: AuthConfig,
+    /// The engines, in order.
+    pub engines: Vec<EngineConfig>,
+}
+
+/// The shortest bearer token accepted.
+pub const MIN_TOKEN_LEN: usize = 24;
+
+impl Config {
+    /// Parses and validates `yaml`; `env` reads the environment variables the file's `${NAME}` references name.
+    ///
+    /// # Errors
+    ///
+    /// [`ConfigError`].
+    pub fn parse(yaml: &str, env: &dyn Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+        let file: File =
+            serde_saphyr::from_str(yaml).map_err(|e| ConfigError::Syntax(e.to_string()))?;
+        if file.version != 1 {
+            return Err(invalid("version", "must be 1"));
+        }
+        let instance = InstanceId::new(file.instance)
+            .map_err(|_| invalid("instance", "must be 1 to 40 of a-z, 0-9, - and _"))?;
+        let mut listen = parse_listen(file.listen.as_deref().unwrap_or("0.0.0.0:8080"))?;
+        if let Some(host) = env("HOST").filter(|h| !h.is_empty()) {
+            let ip = host
+                .parse()
+                .map_err(|_| invalid("HOST", "is not an IP address"))?;
+            listen.set_ip(ip);
+        }
+        if let Some(port) = env("PORT").filter(|p| !p.is_empty()) {
+            listen.set_port(
+                port.parse()
+                    .map_err(|_| invalid("PORT", "is not a port number"))?,
+            );
+        }
+        let public_url = file
+            .public_url
+            .unwrap_or_else(|| format!("http://127.0.0.1:{}/mcp", listen.port()));
+        if !(public_url.starts_with("http://") || public_url.starts_with("https://"))
+            || public_url.contains(char::is_whitespace)
+        {
+            return Err(invalid("public_url", "must be an http or https URL"));
+        }
+        for host in &file.allowed_hosts {
+            if host.is_empty() || host.contains(['/', ' ', '@']) {
+                return Err(invalid("allowed_hosts", "must be host or host:port"));
+            }
+        }
+        let log = file.log.unwrap_or_else(|| "info".to_owned());
+        let limits = limits(file.limits)?;
+        let auth = auth(
+            file.auth
+                .ok_or_else(|| invalid("auth", "is required: nothing is open by default"))?,
+            env,
+        )?;
+        if file.engines.is_empty() {
+            return Err(invalid("engines", "needs at least one engine"));
+        }
+        let mut engines = Vec::new();
+        let mut seen: Vec<EngineId> = Vec::new();
+        for (i, raw) in file.engines.into_iter().enumerate() {
+            let at = format!("engines[{i}]");
+            let engine = engine(raw, &at, env)?;
+            let id = match &engine {
+                EngineConfig::Brave { id, .. } | EngineConfig::Wikipedia { id, .. } => id.clone(),
+            };
+            if seen.contains(&id) {
+                return Err(invalid(format!("{at}.id"), "is used by another engine"));
+            }
+            seen.push(id);
+            engines.push(engine);
+        }
+        Ok(Self {
+            instance,
+            listen,
+            public_url,
+            allowed_hosts: file.allowed_hosts,
+            log,
+            limits,
+            auth,
+            engines,
+        })
+    }
+}
+
+fn parse_listen(value: &str) -> Result<SocketAddr, ConfigError> {
+    value.parse().map_err(|_| {
+        invalid(
+            "listen",
+            "must be an IP address and a port, such as 0.0.0.0:8080",
+        )
+    })
+}
+
+fn limits(raw: RawLimits) -> Result<Limits, ConfigError> {
+    let engine_timeout = raw
+        .engine_timeout
+        .as_deref()
+        .map_or(Ok(Duration::from_secs(4)), |v| {
+            duration("limits.engine_timeout", v)
+        })?;
+    let deadline = raw
+        .deadline
+        .as_deref()
+        .map_or(Ok(Duration::from_secs(8)), |v| {
+            duration("limits.deadline", v)
+        })?;
+    if engine_timeout > deadline {
+        return Err(invalid(
+            "limits.engine_timeout",
+            "must not exceed limits.deadline",
+        ));
+    }
+    let max_results = raw.max_results.unwrap_or(20);
+    if !(1..=50).contains(&max_results) {
+        return Err(invalid("limits.max_results", "must be 1 to 50"));
+    }
+    let max_hops = raw.max_hops.unwrap_or(1);
+    if max_hops > 4 {
+        return Err(invalid("limits.max_hops", "must be 0 to 4"));
+    }
+    Ok(Limits {
+        engine_timeout,
+        deadline,
+        max_results,
+        max_hops,
+    })
+}
+
+/// `500ms`, `4s`, `2m`: a whole number and a unit, from 1 ms to 10 minutes.
+fn duration(field: &str, value: &str) -> Result<Duration, ConfigError> {
+    let (digits, unit) = value.split_at(
+        value
+            .find(|c: char| !c.is_ascii_digit())
+            .unwrap_or(value.len()),
+    );
+    let n: u64 = digits
+        .parse()
+        .map_err(|_| invalid(field, "must be a number and a unit: 500ms, 4s or 2m"))?;
+    let d = match unit {
+        "ms" => Duration::from_millis(n),
+        "s" => Duration::from_secs(n),
+        "m" => Duration::from_secs(n.saturating_mul(60)),
+        _ => {
+            return Err(invalid(
+                field,
+                "must be a number and a unit: 500ms, 4s or 2m",
+            ));
+        }
+    };
+    if d < Duration::from_millis(1) || d > Duration::from_secs(600) {
+        return Err(invalid(field, "must be from 1ms to 10m"));
+    }
+    Ok(d)
+}
+
+fn auth(raw: RawAuth, env: &dyn Fn(&str) -> Option<String>) -> Result<AuthConfig, ConfigError> {
+    match (raw.tokens, raw.anonymous) {
+        (Some(_), Some(_)) => Err(invalid("auth", "sets both tokens and anonymous")),
+        (None, None | Some(false)) => {
+            Err(invalid("auth", "sets neither tokens nor anonymous: true"))
+        }
+        (None, Some(true)) => Ok(AuthConfig::Anonymous),
+        (Some(tokens), _) => {
+            if tokens.is_empty() {
+                return Err(invalid("auth.tokens", "needs at least one token"));
+            }
+            let mut out = Vec::new();
+            for (i, reference) in tokens.iter().enumerate() {
+                let field = format!("auth.tokens[{i}]");
+                let secret = secret(&field, reference, env)?;
+                if secret.expose().len() < MIN_TOKEN_LEN {
+                    return Err(invalid(field, "the token is shorter than 24 characters"));
+                }
+                out.push(secret);
+            }
+            Ok(AuthConfig::Tokens(out))
+        }
+    }
+}
+
+fn engine(
+    raw: RawEngine,
+    at: &str,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<EngineConfig, ConfigError> {
+    let name = |id: Option<String>, default: &str| {
+        EngineId::new(id.unwrap_or_else(|| default.to_owned()))
+            .map_err(|_| invalid(format!("{at}.id"), "must be 1 to 40 of a-z, 0-9, - and _"))
+    };
+    let weight = |w: Option<f64>| match w {
+        None => Ok(1.0),
+        Some(w) if w.is_finite() && (0.01..=100.0).contains(&w) => Ok(w),
+        Some(_) => Err(invalid(format!("{at}.weight"), "must be from 0.01 to 100")),
+    };
+    match raw {
+        RawEngine::Brave {
+            id,
+            api_key,
+            weight: w,
+        } => Ok(EngineConfig::Brave {
+            id: name(id, "brave")?,
+            api_key: secret(&format!("{at}.api_key"), &api_key, env)?,
+            weight: weight(w)?,
+        }),
+        RawEngine::Wikipedia {
+            id,
+            language,
+            weight: w,
+        } => {
+            let language = language.unwrap_or_else(|| "en".to_owned());
+            if !((2..=3).contains(&language.len())
+                && language.bytes().all(|b| b.is_ascii_alphabetic()))
+            {
+                return Err(invalid(format!("{at}.language"), "must be 2 or 3 letters"));
+            }
+            Ok(EngineConfig::Wikipedia {
+                id: name(id, "wikipedia")?,
+                language: language.to_ascii_lowercase(),
+                weight: weight(w)?,
+            })
+        }
+    }
+}
+
+/// A secret field is exactly `${NAME}`, `NAME` of `A-Z`, `0-9` and `_`.
+fn secret(
+    field: &str,
+    value: &str,
+    env: &dyn Fn(&str) -> Option<String>,
+) -> Result<Secret, ConfigError> {
+    let name = value
+        .strip_prefix("${")
+        .and_then(|v| v.strip_suffix('}'))
+        .filter(|n| {
+            !n.is_empty()
+                && n.bytes()
+                    .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'_')
+        })
+        .ok_or_else(|| {
+            invalid(
+                field,
+                "must be a ${NAME} reference to an environment variable, never the secret itself",
+            )
+        })?;
+    match env(name) {
+        Some(v) if !v.trim().is_empty() => Ok(Secret::new(v.trim())),
+        _ => Err(ConfigError::MissingVariable {
+            field: field.to_owned(),
+            name: name.to_owned(),
+        }),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::collections::HashMap;
+
+    use super::*;
+
+    const TOKEN: &str = "0123456789abcdef0123456789abcdef";
+
+    fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
+        let map: HashMap<String, String> = pairs
+            .iter()
+            .map(|(k, v)| ((*k).to_owned(), (*v).to_owned()))
+            .collect();
+        move |k| map.get(k).cloned()
+    }
+
+    const GOOD: &str = r#"
+version: 1
+instance: foundya-a
+auth:
+  tokens: ["${FOUNDYA_TOKEN}"]
+engines:
+  - kind: brave
+    api_key: "${BRAVE_API_KEY}"
+    weight: 2
+  - kind: wikipedia
+    language: FR
+"#;
+
+    fn good_env() -> impl Fn(&str) -> Option<String> {
+        env_of(&[("FOUNDYA_TOKEN", TOKEN), ("BRAVE_API_KEY", "brave-key")])
+    }
+
+    #[test]
+    fn a_good_file_parses_and_resolves_secrets_from_the_environment() {
+        let c = Config::parse(GOOD, &good_env()).unwrap();
+        assert_eq!(c.instance.as_str(), "foundya-a");
+        assert_eq!(c.listen, "0.0.0.0:8080".parse().unwrap());
+        assert_eq!(c.limits.deadline, Duration::from_secs(8));
+        match &c.engines[0] {
+            EngineConfig::Brave {
+                api_key, weight, ..
+            } => {
+                assert_eq!(api_key.expose(), "brave-key");
+                assert!((weight - 2.0).abs() < f64::EPSILON);
+            }
+            EngineConfig::Wikipedia { .. } => panic!("brave first"),
+        }
+        assert!(
+            matches!(&c.engines[1], EngineConfig::Wikipedia { language, .. } if language == "fr")
+        );
+        assert!(!format!("{c:?}").contains("brave-key") && !format!("{c:?}").contains(TOKEN));
+    }
+
+    #[test]
+    fn host_and_port_are_honoured_and_nothing_else_is() {
+        let env = env_of(&[
+            ("FOUNDYA_TOKEN", TOKEN),
+            ("BRAVE_API_KEY", "k"),
+            ("HOST", "127.0.0.1"),
+            ("PORT", "9000"),
+            ("FOUNDYA_LISTEN", "1.2.3.4:1"),
+        ]);
+        assert_eq!(
+            Config::parse(GOOD, &env).unwrap().listen,
+            "127.0.0.1:9000".parse().unwrap()
+        );
+        let bad = env_of(&[
+            ("FOUNDYA_TOKEN", TOKEN),
+            ("BRAVE_API_KEY", "k"),
+            ("PORT", "http"),
+        ]);
+        assert!(Config::parse(GOOD, &bad).is_err());
+    }
+
+    #[test]
+    fn a_missing_variable_is_named_and_a_literal_secret_is_refused() {
+        let e = Config::parse(GOOD, &env_of(&[("FOUNDYA_TOKEN", TOKEN)])).unwrap_err();
+        assert_eq!(
+            e,
+            ConfigError::MissingVariable {
+                field: "engines[0].api_key".into(),
+                name: "BRAVE_API_KEY".into()
+            }
+        );
+        let literal = GOOD.replace("${BRAVE_API_KEY}", "BSAliteralkey");
+        let e = Config::parse(&literal, &good_env()).unwrap_err();
+        assert!(e.to_string().contains("api_key") && !e.to_string().contains("BSAliteralkey"));
+    }
+
+    #[test]
+    fn nothing_is_open_by_default() {
+        let no_auth = GOOD.replace("auth:\n  tokens: [\"${FOUNDYA_TOKEN}\"]\n", "");
+        assert!(Config::parse(&no_auth, &good_env()).is_err());
+        let both = GOOD.replace("tokens:", "anonymous: true\n  tokens:");
+        assert!(Config::parse(&both, &good_env()).is_err());
+        let open = GOOD.replace("tokens: [\"${FOUNDYA_TOKEN}\"]", "anonymous: true");
+        assert!(matches!(
+            Config::parse(&open, &good_env()).unwrap().auth,
+            AuthConfig::Anonymous
+        ));
+        let short = env_of(&[("FOUNDYA_TOKEN", "short"), ("BRAVE_API_KEY", "k")]);
+        assert!(Config::parse(GOOD, &short).is_err());
+    }
+
+    #[test]
+    fn unknown_keys_and_bad_values_are_refused() {
+        for bad in [
+            GOOD.replace("version: 1", "version: 2"),
+            GOOD.replace("instance: foundya-a", "instance: Foundya"),
+            format!("{GOOD}extra: 1\n"),
+            GOOD.replace("language: FR", "language: french"),
+            GOOD.replace("weight: 2", "weight: 0"),
+            GOOD.replace("kind: wikipedia", "kind: google"),
+            format!("{GOOD}limits:\n  engine_timeout: 9s\n  deadline: 2s\n"),
+            format!("{GOOD}limits:\n  max_results: 99\n"),
+            format!("{GOOD}limits:\n  deadline: 4 seconds\n"),
+        ] {
+            assert!(
+                Config::parse(&bad, &good_env()).is_err(),
+                "accepted:\n{bad}"
+            );
+        }
+    }
+
+    #[test]
+    fn two_engines_may_not_share_a_name() {
+        let twice = format!("{GOOD}  - kind: wikipedia\n");
+        assert!(Config::parse(&twice, &good_env()).is_err());
+        let renamed =
+            format!("{GOOD}  - kind: wikipedia\n    id: wikipedia-de\n    language: de\n");
+        assert_eq!(
+            Config::parse(&renamed, &good_env()).unwrap().engines.len(),
+            3
+        );
+    }
+
+    #[test]
+    fn durations() {
+        assert_eq!(duration("f", "500ms").unwrap(), Duration::from_millis(500));
+        assert_eq!(duration("f", "2m").unwrap(), Duration::from_secs(120));
+        for bad in ["", "s", "4", "4h", "0s", "11m", "-1s", "1.5s"] {
+            assert!(duration("f", bad).is_err(), "{bad}");
+        }
+    }
+}
+
+#[cfg(test)]
+mod example {
+    use super::*;
+
+    #[test]
+    fn the_example_file_is_valid_and_holds_no_secret() {
+        let text = include_str!("../../../config.example.yaml");
+        let env = |name: &str| match name {
+            "FOUNDYA_TOKEN" => Some("0123456789abcdef0123456789abcdef".to_owned()),
+            "BRAVE_API_KEY" => Some("k".to_owned()),
+            _ => None,
+        };
+        let config = Config::parse(text, &env).unwrap();
+        assert_eq!(config.engines.len(), 2);
+        assert_eq!(config.public_url, "http://foundya.search.svc:8080/mcp");
+    }
+}

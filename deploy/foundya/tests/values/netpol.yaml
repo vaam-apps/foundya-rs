@@ -1,0 +1,7 @@
+networkPolicy:
+  enabled: true
+  allowFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: another-agentic
+          app.kubernetes.io/component: websearch

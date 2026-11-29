@@ -1,0 +1,17 @@
+[package]
+name = "foundya-merge"
+description = "URL normalisation and Reciprocal Rank Fusion: merges the ranked lists of several engines into one."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+foundya-domain.workspace = true
+url.workspace = true
+
+[lints]
+workspace = true

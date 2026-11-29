@@ -1,0 +1,5 @@
+# expect: refused unless allowAnonymous
+config:
+  auth:
+    tokens: null
+    anonymous: true

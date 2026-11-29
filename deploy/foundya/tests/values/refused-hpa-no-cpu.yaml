@@ -1,0 +1,5 @@
+# expect: autoscaling.enabled: needs resources.requests.cpu
+autoscaling:
+  enabled: true
+resources:
+  requests: null

@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "foundya.fullname" . }}
+  labels:
+    {{- include "foundya.labels" . | nindent 4 }}
+data:
+  config.yaml: |
+    {{- include "foundya.config" . | nindent 4 }}

@@ -1,0 +1,3 @@
+# expect: latest is refused
+image:
+  tag: latest

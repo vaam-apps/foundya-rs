@@ -1,0 +1,3 @@
+# expect: needs at least one engine
+config:
+  engines: []
