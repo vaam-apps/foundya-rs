@@ -48,7 +48,7 @@ defines it. It is a Linkset (`application/linkset+json; profile="https://www.rfc
 [RFC 9264](https://www.rfc-editor.org/rfc/rfc9264.html)). It lists the REST API and the MCP endpoint with their health
 endpoint and documentation. It needs no token. The `catalog:` block of the configuration file is optional. Without it the
 service lists `/v1` and `/mcp` at the origin of `public_url`. See [the reference](docs/reference/api-catalog.md) and
-[ADR 0003](docs/adr/0003-serve-a-public-api-catalogue.md).
+[ADR 0004](docs/adr/0004-serve-a-public-api-catalogue.md).
 
 ## Status
 

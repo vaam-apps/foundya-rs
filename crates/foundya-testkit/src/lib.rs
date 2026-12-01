@@ -8,6 +8,7 @@
 //!   adapter is tested against bytes it parses, never against the network (agent guide, rule 8).
 
 mod cases;
+mod cell;
 mod stub_http;
 mod stubs;
 

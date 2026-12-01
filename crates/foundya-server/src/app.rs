@@ -39,7 +39,7 @@ pub struct ServerOptions {
     pub extra_hosts: Vec<String>,
     /// Who may call.
     pub auth: AuthConfig,
-    /// What `/.well-known/api-catalog` lists (ADR 0003).
+    /// What `/.well-known/api-catalog` lists (ADR 0004).
     pub catalog: CatalogConfig,
 }
 

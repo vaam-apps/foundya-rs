@@ -1,4 +1,4 @@
-# The configuration file's catalog block (ADR 0003): the chart accepts it, and `foundya check` accepts it.
+# The configuration file's catalog block (ADR 0004): the chart accepts it, and `foundya check` accepts it.
 secretEnv:
   - name: FOUNDYA_TOKEN
     secretName: foundya

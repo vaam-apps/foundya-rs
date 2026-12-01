@@ -1,12 +1,13 @@
 //! Scripted fakes of the ports.
 
-use std::sync::Mutex;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use async_trait::async_trait;
 use foundya_domain::{EngineError, EngineId, Query, RawHit, RerankError, SearchRequest};
 use foundya_ports::{Engine, EngineKind, RerankDocument, Reranker};
+
+use crate::cell::Log;
 
 /// What a [`StubEngine`] does.
 #[derive(Clone, Debug)]
@@ -24,7 +25,7 @@ pub struct StubEngine {
     script: Script,
     delay: Duration,
     calls: AtomicUsize,
-    seen: Mutex<Vec<SearchRequest>>,
+    seen: Log<SearchRequest>,
 }
 
 impl StubEngine {
@@ -42,7 +43,7 @@ impl StubEngine {
             script: Script::Hits(hits),
             delay: Duration::ZERO,
             calls: AtomicUsize::new(0),
-            seen: Mutex::new(Vec::new()),
+            seen: Log::new(),
         }
     }
 
@@ -77,7 +78,7 @@ impl StubEngine {
     /// The requests it was asked, oldest first.
     #[must_use]
     pub fn requests(&self) -> Vec<SearchRequest> {
-        self.seen.lock().map(|s| s.clone()).unwrap_or_default()
+        self.seen.all()
     }
 }
 
@@ -93,9 +94,7 @@ impl Engine for StubEngine {
 
     async fn search(&self, request: &SearchRequest) -> Result<Vec<RawHit>, EngineError> {
         self.calls.fetch_add(1, Ordering::SeqCst);
-        if let Ok(mut seen) = self.seen.lock() {
-            seen.push(request.clone());
-        }
+        self.seen.push(request.clone());
         if !self.delay.is_zero() {
             tokio::time::sleep(self.delay).await;
         }

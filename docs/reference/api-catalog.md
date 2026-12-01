@@ -1,6 +1,6 @@
 # API catalogue reference
 
-foundya serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the REST API, the MCP endpoint, their documentation and their health endpoint from the origin alone. The decision record is [ADR 0003](../adr/0003-serve-a-public-api-catalogue.md).
+foundya serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the REST API, the MCP endpoint, their documentation and their health endpoint from the origin alone. The decision record is [ADR 0004](../adr/0004-serve-a-public-api-catalogue.md).
 
 ## 🌐 The endpoint
 

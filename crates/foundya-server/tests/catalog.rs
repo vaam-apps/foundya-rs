@@ -1,4 +1,4 @@
-//! The API catalogue (ADR 0003, RFC 9727), in process: the document, the headers, `HEAD`, `304`, `405`, and that the route
+//! The API catalogue (ADR 0004, RFC 9727), in process: the document, the headers, `HEAD`, `304`, `405`, and that the route
 //! needs no credential while the real API stays closed.
 #![allow(clippy::unwrap_used)] // test helpers: a failed unwrap is a failed test
 

@@ -9,7 +9,7 @@ The CrateStack server of foundya-rs (CrateStack 0.20.6, `cratestack-api`: proced
 | `POST /mcp` | the MCP tool `web_search` (Streamable HTTP, protocol `2026-07-28`); `GET /.well-known/oauth-protected-resource` | bearer |
 | `POST /v1/$procs/webSearch` | the same procedure over REST; the body is `{"args": {"query": "…"}}` | bearer |
 | `GET /healthz`, `GET /readyz` | liveness; readiness (503 with no engine) | none |
-| `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue (RFC 9727, [ADR 0003](../../docs/adr/0003-serve-a-public-api-catalogue.md)), built once from `ServerOptions::catalog` | none |
+| `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue (RFC 9727, [ADR 0004](../../docs/adr/0004-serve-a-public-api-catalogue.md)), built once from `ServerOptions::catalog` | none |
 
 The schema is `schema/foundya.cstack`; the procedure body is `src/procedures.rs` and translates to `foundya-core`.
 

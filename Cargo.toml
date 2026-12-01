@@ -15,7 +15,7 @@ members = [
 ]
 
 [workspace.package]
-version = "0.1.0" # x-release-please-version
+version = "0.1.1" # x-release-please-version
 edition = "2024"
 # The MSRV: CrateStack 0.20.6 declares rust-version 1.98.0. CI's MSRV job checks it.
 rust-version = "1.98"
@@ -50,7 +50,7 @@ serde = { version = "1.0.229", default-features = false, features = ["std", "der
 # The YAML configuration (ADR 0001): pure Rust, a budget on what a document may cost, duplicate keys refused.
 serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 serde_json = "1.0.154"
-# The catalogue's ETag (ADR 0003): the digest 0.11 line.
+# The catalogue's ETag (ADR 0004): the digest 0.11 line.
 sha2 = "0.11.2"
 subtle = "2.6.1"
 thiserror = "2.0.21"
@@ -66,7 +66,7 @@ unsafe_code = "forbid"
 [workspace.lints.clippy]
 unwrap_used = "warn"
 expect_used = "warn"
-# A std lock guard held across an `.await` can deadlock the runtime; use a `tokio::sync` lock there (rule 5).
+# No std lock exists here (clippy.toml, ADR 0003); this stays as a second net against a guard held across an `.await`.
 await_holding_lock = "deny"
 
 # The release binary is the image's: thin LTO and one codegen unit make it smaller and faster, and `strip` drops the

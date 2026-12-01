@@ -23,7 +23,7 @@ engines:                     # at least one; each may set `id` and `weight` (0.0
     api_key: "${BRAVE_API_KEY}"
   - kind: wikipedia
     language: en
-catalog:                     # optional (ADR 0003): what /.well-known/api-catalog lists
+catalog:                     # optional (ADR 0004): what /.well-known/api-catalog lists
   base_url: https://search.example.test   # default: the origin of public_url
   apis:                      # default: /v1 (REST) and /mcp (MCP), each with status /readyz
     - anchor: /v1

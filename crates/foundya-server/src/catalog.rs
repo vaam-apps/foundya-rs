@@ -1,4 +1,4 @@
-//! `GET` and `HEAD /.well-known/api-catalog`: the public catalogue of the APIs this service serves (ADR 0003, RFC 9727).
+//! `GET` and `HEAD /.well-known/api-catalog`: the public catalogue of the APIs this service serves (ADR 0004, RFC 9727).
 //!
 //! [`Catalog::new`] writes the document once from the validated [`CatalogConfig`] (every rule is checked when the file is
 //! loaded, in `foundya-config`), so a request copies a few hundred bytes. [`Catalog::router`] is the route: merged

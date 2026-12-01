@@ -1,4 +1,4 @@
-# 0003. Serve a public API catalogue
+# 0004. Serve a public API catalogue
 
 Status: **Accepted** (2026-12-01), the owner's decision of that day.
 

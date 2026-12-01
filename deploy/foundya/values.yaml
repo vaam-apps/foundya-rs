@@ -30,7 +30,7 @@ allowAnonymous: false
 
 # -- foundya's configuration file (crates/foundya-config/README.md), as values. `version`, `listen` and, when unset,
 # `public_url` (`http://<service>.<namespace>.svc:<port>/mcp`) are written by the chart. Required: `instance`, `auth`,
-# `engines`. Optional `catalog` (ADR 0003): set `catalog.base_url` to the public origin; without it the catalogue lists the
+# `engines`. Optional `catalog` (ADR 0004): set `catalog.base_url` to the public origin; without it the catalogue lists the
 # Service's cluster address.
 config:
   instance: foundya

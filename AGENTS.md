@@ -40,8 +40,11 @@ The design is [ADR 0001](docs/adr/0001-a-metasearch-mcp-server-over-an-engine-po
    never holds the value it refused (a query, a key, a URL). `thiserror` in libraries, `anyhow` in binaries.
 4. **Never an empty answer that hides a refusal.** A site that blocks us is `EngineError::Throttled`, never an empty `Ok`:
    the cooldown depends on the difference, and `engine_conformance!` holds every adapter to it.
-5. **Locks.** `tokio::sync` locks only where a guard is held across an `.await`; std locks otherwise. `clippy::await_holding_lock`
-   is `deny`.
+5. **Only `tokio::sync`** (ADR 0003, the owner's rule, no exceptions). No `std::sync` lock, once-cell or channel (`Mutex`, `RwLock`,
+   `Condvar`, `Barrier`, `Once`, `OnceLock`, `LazyLock`, `mpsc`, `PoisonError`), no `parking_lot`, `once_cell::sync` or `lazy_static`, no
+   `blocking_*` of tokio's own, in code, tests or test kits; `clippy.toml` refuses each. `Arc` and atomics stay. Async code awaits a
+   `tokio::sync::Mutex`; a getter or `Drop` with no `await` uses a `tokio::sync::watch` as a cell (`foundya-testkit`'s `Log`); a static
+   is a `tokio::sync::OnceCell`. The pure crates (`foundya-domain`, `foundya-merge`) take no tokio: they hold no lock at all.
 6. **The mesh's guard travels with the request** (`Hops`, `Deadline` in `SearchRequest`), through the engine port, so it cannot
    be skipped by a composition. An upstream adapter spends one hop and hands on what is left of the deadline.
 7. **Secrets** are `foundya_domain::Secret` (never printed) and arrive as `${ENV}` references in the one YAML file; a literal

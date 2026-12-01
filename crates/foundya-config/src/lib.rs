@@ -5,7 +5,7 @@
 //! * **Secrets are references.** A secret field holds exactly `${NAME}`; the value is read from the environment `NAME`
 //!   when the file is loaded. A literal secret in the file is refused, so a key is never in git by accident. A missing
 //!   variable is an error naming the variable, never a value.
-//! * **The `catalog` block is optional** (ADR 0003): without it the service lists `/v1` and `/mcp` at the origin of
+//! * **The `catalog` block is optional** (ADR 0004): without it the service lists `/v1` and `/mcp` at the origin of
 //!   `public_url`.
 //! * **Unknown keys are errors**, at every level, and so is a file with no `auth`: nothing is open by default.
 //!
@@ -170,7 +170,7 @@ pub struct Config {
     pub auth: AuthConfig,
     /// The engines, in order.
     pub engines: Vec<EngineConfig>,
-    /// What `/.well-known/api-catalog` lists: the file's `catalog`, or the defaults derived from `public_url` (ADR 0003).
+    /// What `/.well-known/api-catalog` lists: the file's `catalog`, or the defaults derived from `public_url` (ADR 0004).
     pub catalog: CatalogConfig,
 }
 

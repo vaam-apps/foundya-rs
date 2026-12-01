@@ -1,4 +1,4 @@
-//! The `catalog` block: what `GET /.well-known/api-catalog` lists (ADR 0003, RFC 9727).
+//! The `catalog` block: what `GET /.well-known/api-catalog` lists (ADR 0004, RFC 9727).
 //!
 //! The block is optional. Without it the service lists its REST API (`/v1`) and its MCP endpoint (`/mcp`) at the origin
 //! of `public_url`, each with the `/readyz` status and this repository's documentation. A block may set any key and
