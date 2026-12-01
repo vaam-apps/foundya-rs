@@ -1,0 +1,19 @@
+# The configuration file's catalog block (ADR 0003): the chart accepts it, and `foundya check` accepts it.
+secretEnv:
+  - name: FOUNDYA_TOKEN
+    secretName: foundya
+    key: token
+  - name: BRAVE_API_KEY
+    secretName: foundya
+    key: brave
+config:
+  catalog:
+    base_url: https://search.example.test
+    apis:
+      - anchor: /v1
+        title: Search REST API v1
+        service_doc:
+          - href: https://docs.example.test/search
+            type: text/html
+        status:
+          - href: /readyz

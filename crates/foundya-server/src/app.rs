@@ -6,10 +6,12 @@ use cratestack::axum::http::StatusCode;
 use cratestack::axum::routing::get;
 use cratestack::mcp::{CredentialPresence, ProtectedResource, StreamableHttpServer};
 use foundya_config::AuthConfig;
+use foundya_config::catalog::CatalogConfig;
 use foundya_core::Searcher;
 use url::Url;
 
 use crate::auth::TokenAuth;
+use crate::catalog::Catalog;
 use crate::generated::cratestack_schema;
 use crate::procedures::Procedures;
 
@@ -22,6 +24,9 @@ pub enum ServerError {
     /// CrateStack refused the MCP configuration.
     #[error("the MCP server cannot be configured: {0}")]
     Mcp(String),
+    /// The API catalogue could not be written.
+    #[error("the API catalogue cannot be written: {0}")]
+    Catalog(&'static str),
 }
 
 /// What the server needs beyond the searcher.
@@ -34,6 +39,8 @@ pub struct ServerOptions {
     pub extra_hosts: Vec<String>,
     /// Who may call.
     pub auth: AuthConfig,
+    /// What `/.well-known/api-catalog` lists (ADR 0003).
+    pub catalog: CatalogConfig,
 }
 
 /// Where the REST procedures are mounted.
@@ -90,11 +97,13 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
         .build()
         .map_err(|e| ServerError::Mcp(e.to_string()))?;
 
+    let catalog = Catalog::new(&options.catalog).map_err(ServerError::Catalog)?;
     let ready = Arc::clone(&searcher);
     Ok(Router::new()
         .nest(REST_PREFIX, rest)
         .nest_service("/mcp", mcp.service())
         .merge(mcp.metadata_router())
+        .merge(catalog.router())
         .route("/healthz", get(|| async { "ok" }))
         .route(
             "/readyz",

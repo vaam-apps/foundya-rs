@@ -30,8 +30,19 @@ fn app(auth: AuthConfig, engines: Vec<StubEngine>) -> Router {
         public_url: format!("http://{HOST}/mcp").parse().unwrap(),
         extra_hosts: vec![],
         auth,
+        catalog: catalog_config(),
     };
     router(searcher, &options).unwrap()
+}
+
+/// The catalogue the defaults give for `HOST`.
+fn catalog_config() -> foundya_config::catalog::CatalogConfig {
+    let yaml = format!(
+        "version: 1\ninstance: me\npublic_url: http://{HOST}/mcp\nauth: {{anonymous: true}}\nengines: [{{kind: wikipedia}}]\n"
+    );
+    foundya_config::Config::parse(&yaml, &|_| None)
+        .unwrap()
+        .catalog
 }
 
 fn tokens() -> AuthConfig {

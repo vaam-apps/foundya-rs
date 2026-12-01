@@ -150,6 +150,7 @@ async fn main() -> Result<()> {
                 public_url: Url::parse(&config.public_url).context("public_url")?,
                 extra_hosts: config.allowed_hosts.clone(),
                 auth: config.auth.clone(),
+                catalog: config.catalog.clone(),
             };
             let app = router(searcher, &options)?;
             let listener = tokio::net::TcpListener::bind(config.listen)

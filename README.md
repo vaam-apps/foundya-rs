@@ -41,6 +41,15 @@ curl -s localhost:8080/v1/'$procs'/webSearch -H "authorization: Bearer $FOUNDYA_
 The MCP endpoint is `POST /mcp` (protocol `2026-07-28`, Streamable HTTP, the same bearer token). The image is
 `ghcr.io/vaam-apps/foundya-rs` and the chart `oci://ghcr.io/vaam-apps/charts/foundya`.
 
+## API catalogue
+
+foundya serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html)
+defines it. It is a Linkset (`application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"`, arrays as in
+[RFC 9264](https://www.rfc-editor.org/rfc/rfc9264.html)). It lists the REST API and the MCP endpoint with their health
+endpoint and documentation. It needs no token. The `catalog:` block of the configuration file is optional. Without it the
+service lists `/v1` and `/mcp` at the origin of `public_url`. See [the reference](docs/reference/api-catalog.md) and
+[ADR 0003](docs/adr/0003-serve-a-public-api-catalogue.md).
+
 ## Status
 
 The first working version. Built and tested against stubs (`cargo test`): the engine and reranker ports and their conformance
