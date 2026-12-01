@@ -7,10 +7,12 @@
 //! | `POST /mcp` | the MCP tool `web_search` (Streamable HTTP, protocol `2026-07-28`) | bearer token |
 //! | `POST /v1/$procs/webSearch` | the same procedure over REST | bearer token |
 //! | `GET /healthz`, `GET /readyz` | liveness, and readiness (at least one engine configured) | none |
+//! | `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue ([`catalog`], RFC 9727) | none |
 //!
-//! Every call but the health routes is authenticated before anything runs ([`auth`]): fail closed.
+//! Every call but the health routes and the catalogue is authenticated before anything runs ([`auth`]): fail closed.
 
 pub mod auth;
+pub mod catalog;
 mod procedures;
 
 /// The code CrateStack generates from `schema/foundya.cstack`.

@@ -16,6 +16,11 @@ auth:
   tokens: ["${FOUNDYA_TOKEN}"] # 24 characters or more
   # anonymous: true            # only where nothing outside the cluster can reach the listener
 
+# The public API catalogue at /.well-known/api-catalog (ADR 0004). Optional: without it the service lists /v1 and /mcp at
+# the origin of public_url. Set base_url when the service is reached at another origin.
+# catalog:
+#   base_url: https://search.example.test
+
 engines:
   - kind: brave
     api_key: "${BRAVE_API_KEY}"

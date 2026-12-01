@@ -5,15 +5,21 @@
 //! * **Secrets are references.** A secret field holds exactly `${NAME}`; the value is read from the environment `NAME`
 //!   when the file is loaded. A literal secret in the file is refused, so a key is never in git by accident. A missing
 //!   variable is an error naming the variable, never a value.
+//! * **The `catalog` block is optional** (ADR 0004): without it the service lists `/v1` and `/mcp` at the origin of
+//!   `public_url`.
 //! * **Unknown keys are errors**, at every level, and so is a file with no `auth`: nothing is open by default.
 //!
 //! `Config::parse(yaml, env)` takes the environment as a function, so tests never touch the process's.
+
+pub mod catalog;
 
 use std::net::SocketAddr;
 use std::time::Duration;
 
 use foundya_domain::{EngineId, InstanceId, Secret};
 use serde::Deserialize;
+
+use crate::catalog::{CatalogConfig, RawCatalog};
 
 /// Why the configuration was refused. It names a field or a variable, never a value.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -63,6 +69,7 @@ struct File {
     auth: Option<RawAuth>,
     #[serde(default)]
     engines: Vec<RawEngine>,
+    catalog: Option<RawCatalog>,
 }
 
 #[derive(Deserialize, Default)]
@@ -163,6 +170,8 @@ pub struct Config {
     pub auth: AuthConfig,
     /// The engines, in order.
     pub engines: Vec<EngineConfig>,
+    /// What `/.well-known/api-catalog` lists: the file's `catalog`, or the defaults derived from `public_url` (ADR 0004).
+    pub catalog: CatalogConfig,
 }
 
 /// The shortest bearer token accepted.
@@ -232,6 +241,7 @@ impl Config {
             seen.push(id);
             engines.push(engine);
         }
+        let catalog = catalog::build(file.catalog, &public_url)?;
         Ok(Self {
             instance,
             listen,
@@ -241,6 +251,7 @@ impl Config {
             limits,
             auth,
             engines,
+            catalog,
         })
     }
 }
@@ -466,6 +477,137 @@ engines:
             matches!(&c.engines[1], EngineConfig::Wikipedia { language, .. } if language == "fr")
         );
         assert!(!format!("{c:?}").contains("brave-key") && !format!("{c:?}").contains(TOKEN));
+    }
+
+    fn with_catalog(block: &str) -> Result<Config, ConfigError> {
+        Config::parse(&format!("{GOOD}catalog:\n{block}"), &good_env())
+    }
+
+    const API: &str = "  apis:\n    - anchor: /v1\n      title: Search\n      service_doc: [{href: \"https://docs.example.test/search\"}]\n      status: [{href: /readyz}]\n";
+
+    #[test]
+    fn the_catalogue_defaults_to_the_origin_of_public_url_and_the_two_apis() {
+        let c = Config::parse(GOOD, &good_env()).unwrap();
+        assert_eq!(
+            c.catalog.url,
+            "http://127.0.0.1:8080/.well-known/api-catalog"
+        );
+        let anchors: Vec<_> = c.catalog.apis.iter().map(|a| a.anchor.as_str()).collect();
+        assert_eq!(
+            anchors,
+            ["http://127.0.0.1:8080/v1", "http://127.0.0.1:8080/mcp"]
+        );
+        assert_eq!(
+            c.catalog.apis[0].status[0].href,
+            "http://127.0.0.1:8080/readyz"
+        );
+        assert_eq!(c.catalog.max_age_secs, 300);
+        let named = GOOD.replace(
+            "auth:",
+            "public_url: https://search.example.test/mcp\nauth:",
+        );
+        let c = Config::parse(&named, &good_env()).unwrap();
+        assert_eq!(
+            c.catalog.url,
+            "https://search.example.test/.well-known/api-catalog"
+        );
+    }
+
+    #[test]
+    fn a_catalog_block_sets_what_it_names_and_leaves_the_rest_to_the_defaults() {
+        let c = with_catalog(&format!("  base_url: https://search.example.test\n{API}")).unwrap();
+        assert_eq!(
+            c.catalog.url,
+            "https://search.example.test/.well-known/api-catalog"
+        );
+        assert_eq!(c.catalog.apis.len(), 1);
+        assert_eq!(c.catalog.apis[0].anchor, "https://search.example.test/v1");
+        let c = with_catalog("  max_age_secs: 60\n  catalogs: [\"https://other.example.test/.well-known/api-catalog\"]\n").unwrap();
+        assert_eq!(c.catalog.max_age_secs, 60);
+        assert_eq!(c.catalog.apis.len(), 2);
+        assert_eq!(c.catalog.catalogs.len(), 1);
+    }
+
+    #[test]
+    fn the_catalogue_refuses_an_operator_path_credentials_a_fragment_and_never_quotes_the_value() {
+        for (href, reason) in [
+            ("/admin/zzz", "names an internal path"),
+            ("/v1/Internal/zzz", "names an internal path"),
+            ("/metrics", "names an internal path"),
+            ("/debug/zzz", "names an internal path"),
+            ("/pprof/zzz", "names an internal path"),
+            ("/actuator/zzz", "names an internal path"),
+            ("/adm%69n/zzz", "names an internal path"),
+            ("/%61dmin", "names an internal path"),
+            ("/v1/a%2Fmetrics", "names an internal path"),
+            (
+                "https://user:zzz@host.example.test/readyz",
+                "must not carry credentials",
+            ),
+            ("/readyz#zzz", "must not carry a fragment"),
+            (
+                "ftp://host.example.test/zzz",
+                "expected an absolute http(s) URL or a /path",
+            ),
+        ] {
+            let block = API.replace("{href: /readyz}", &format!("{{href: \"{href}\"}}"));
+            let e = with_catalog(&block).unwrap_err();
+            assert_eq!(
+                e,
+                ConfigError::Invalid {
+                    field: "catalog.apis[0].status[0].href".into(),
+                    reason: match reason {
+                        "names an internal path" =>
+                            "names an internal path, which a public catalogue never lists",
+                        other => other,
+                    },
+                },
+                "{href}"
+            );
+            assert!(!e.to_string().contains("zzz"), "{e}");
+        }
+    }
+
+    #[test]
+    fn the_catalogue_checks_the_origin_the_anchor_and_the_required_relations() {
+        let base = |v: &str| {
+            with_catalog(&format!("  base_url: {v}\n"))
+                .unwrap_err()
+                .to_string()
+        };
+        for v in [
+            "https://host.example.test/path",
+            "https://u:zzz@host.example.test",
+            "nonsense",
+        ] {
+            let e = base(v);
+            assert!(e.starts_with("catalog.base_url: "), "{e}");
+            assert!(!e.contains("zzz") && !e.contains("nonsense"), "{e}");
+        }
+        let msg = |block: String| with_catalog(&block).unwrap_err().to_string();
+        assert!(
+            msg(API.replace("/v1", "/v1?x=1"))
+                .contains("catalog.apis[0].anchor: must not carry a query")
+        );
+        assert!(
+            msg(API.replace(
+                "service_doc: [{href: \"https://docs.example.test/search\"}]",
+                ""
+            ))
+            .contains("catalog.apis[0]: needs a service_desc or a service_doc link")
+        );
+        assert!(
+            msg(API.replace("status: [{href: /readyz}]", "status: []"))
+                .contains("catalog.apis[0].status: needs a status link")
+        );
+        assert!(msg("  apis: []\n".to_owned()).contains("catalog.apis: needs at least one API"));
+        assert!(
+            msg(format!("{API}{}", &API["  apis:\n".len()..]))
+                .contains("catalog.apis[1].anchor: is listed twice")
+        );
+        assert!(msg("  max_age_secs: 0\n".to_owned()).contains("catalog.max_age_secs"));
+        assert!(msg("  max_age_secs: 86401\n".to_owned()).contains("catalog.max_age_secs"));
+        assert!(msg("  basUrl: x\n".to_owned()).contains("cannot be read"));
     }
 
     #[test]
