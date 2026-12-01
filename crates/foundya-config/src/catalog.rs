@@ -127,8 +127,15 @@ impl Resolver<'_> {
         if !query && url.query().is_some() {
             return Err(invalid(key, "must not carry a query"));
         }
+        // Compared after percent-decoding, so `/adm%69n` and `/a%2Fadmin` are refused too.
         let internal = url.path_segments().is_some_and(|mut segments| {
-            segments.any(|s| INTERNAL_SEGMENTS.iter().any(|n| s.eq_ignore_ascii_case(n)))
+            segments.any(|s| {
+                percent_decoded(s).split('/').any(|part| {
+                    INTERNAL_SEGMENTS
+                        .iter()
+                        .any(|n| part.eq_ignore_ascii_case(n))
+                })
+            })
         });
         if internal {
             return Err(invalid(
@@ -286,4 +293,25 @@ pub(crate) fn build(
         catalogs,
         max_age_secs,
     })
+}
+
+/// A path segment with its `%XX` escapes decoded; an escape that is not two hex digits is kept as it is.
+fn percent_decoded(segment: &str) -> String {
+    let hex = |b: Option<&u8>| b.and_then(|b| (*b as char).to_digit(16));
+    let bytes = segment.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut i = 0;
+    while i < bytes.len() {
+        match (bytes[i], hex(bytes.get(i + 1)), hex(bytes.get(i + 2))) {
+            (b'%', Some(high), Some(low)) => {
+                out.extend(u8::try_from(high * 16 + low));
+                i += 3;
+            }
+            (byte, _, _) => {
+                out.push(byte);
+                i += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
 }

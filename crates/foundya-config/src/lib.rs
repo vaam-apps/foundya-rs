@@ -537,6 +537,9 @@ engines:
             ("/debug/zzz", "names an internal path"),
             ("/pprof/zzz", "names an internal path"),
             ("/actuator/zzz", "names an internal path"),
+            ("/adm%69n/zzz", "names an internal path"),
+            ("/%61dmin", "names an internal path"),
+            ("/v1/a%2Fmetrics", "names an internal path"),
             (
                 "https://user:zzz@host.example.test/readyz",
                 "must not carry credentials",
