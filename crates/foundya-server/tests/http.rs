@@ -36,7 +36,7 @@ fn app(auth: AuthConfig, engines: Vec<StubEngine>) -> Router {
 }
 
 /// The catalogue the defaults give for `HOST`.
-fn catalog_config() -> foundya_config::catalog::CatalogConfig {
+fn catalog_config() -> cratestack::catalog::CatalogSection {
     let yaml = format!(
         "version: 1\ninstance: me\npublic_url: http://{HOST}/mcp\nauth: {{anonymous: true}}\nengines: [{{kind: wikipedia}}]\n"
     );

@@ -8,11 +8,11 @@ secretEnv:
     key: brave
 config:
   catalog:
-    base_url: https://search.example.test
+    baseUrl: https://search.example.test
     apis:
       - anchor: /v1
         title: Search REST API v1
-        service_doc:
+        serviceDoc:
           - href: https://docs.example.test/search
             type: text/html
         status:

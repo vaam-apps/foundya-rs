@@ -4,14 +4,13 @@ use cratestack::JsonCodec;
 use cratestack::axum::Router;
 use cratestack::axum::http::StatusCode;
 use cratestack::axum::routing::get;
+use cratestack::catalog::{Catalog, CatalogErrors, CatalogSection};
 use cratestack::mcp::{CredentialPresence, ProtectedResource, StreamableHttpServer};
 use foundya_config::AuthConfig;
-use foundya_config::catalog::CatalogConfig;
 use foundya_core::Searcher;
 use url::Url;
 
 use crate::auth::TokenAuth;
-use crate::catalog::Catalog;
 use crate::generated::cratestack_schema;
 use crate::procedures::Procedures;
 
@@ -26,7 +25,7 @@ pub enum ServerError {
     Mcp(String),
     /// The API catalogue could not be written.
     #[error("the API catalogue cannot be written: {0}")]
-    Catalog(&'static str),
+    Catalog(CatalogErrors),
 }
 
 /// What the server needs beyond the searcher.
@@ -40,7 +39,7 @@ pub struct ServerOptions {
     /// Who may call.
     pub auth: AuthConfig,
     /// What `/.well-known/api-catalog` lists (ADR 0004).
-    pub catalog: CatalogConfig,
+    pub catalog: CatalogSection,
 }
 
 /// Where the REST procedures are mounted.
@@ -97,7 +96,7 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
         .build()
         .map_err(|e| ServerError::Mcp(e.to_string()))?;
 
-    let catalog = Catalog::new(&options.catalog).map_err(ServerError::Catalog)?;
+    let catalog = Catalog::from_section(&options.catalog).map_err(ServerError::Catalog)?;
     let ready = Arc::clone(&searcher);
     Ok(Router::new()
         .nest(REST_PREFIX, rest)

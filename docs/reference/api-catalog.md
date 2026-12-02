@@ -19,7 +19,7 @@ foundya serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 972
 |---|---|---|
 | `Content-Type` | See above | [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) section 4.2 |
 | `Link` | `<{origin}/.well-known/api-catalog>; rel="api-catalog"` | RFC 9727 section 2 requires it on `HEAD`. The service sends it on `GET` too |
-| `Cache-Control` | `public, max-age=300` | A catalogue changes with a release, not with a request. `max_age_secs` changes it, up to 86400 |
+| `Cache-Control` | `public, max-age=300` | A catalogue changes with a release, not with a request. `maxAgeSecs` changes it, up to 86400 |
 | `ETag` | A quoted SHA-256 prefix of the body | Replicas of one build answer with the same value |
 | `Content-Length` | The body's length, on `GET` and on `HEAD` | A client can size the answer from `HEAD` |
 | `X-Content-Type-Options` | `nosniff` | The body is data |
@@ -59,26 +59,26 @@ The catalogue says nothing about how to authenticate. A caller reads that from t
 
 ### What it lists
 
-The catalogue lists the APIs a caller reaches at this origin. It never lists an operator path. The load check refuses a link with a path segment named `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator`. It also refuses a link that carries credentials or a fragment. An anchor carries no query.
+The catalogue lists the APIs a caller reaches at this origin. It never lists an operator path. The load check refuses a link with a path segment named `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator`, compared in any case, after percent-decoding (`/adm%69n`, `/%61dmin`, `/v1/a%2Fmetrics`) and without a `;parameter` suffix. It also refuses a link that carries credentials or a fragment. An anchor carries no query.
 
 ## ⚙️ Configuration
 
-foundya reads a `catalog:` block of its one YAML file ([ADR 0001](../adr/0001-a-metasearch-mcp-server-over-an-engine-port.md)). Keys are `snake_case`, as in the rest of the file. The block is **optional**, and so is each key in it. Without `base_url` the service uses the origin of `public_url`. Without `apis` it lists two APIs: the REST API at `/v1` and the MCP endpoint at `/mcp`. Each has `status` `/readyz` and this repository's README as its `service_doc`. Unknown keys are refused.
+foundya reads a `catalog:` block of its one YAML file ([ADR 0001](../adr/0001-a-metasearch-mcp-server-over-an-engine-port.md)). Keys are `camelCase`, as `cratestack-catalog` reads them (the rest of the file is `snake_case`). The block is **optional**, and so is each key in it. Without `baseUrl` the service uses the origin of `public_url`. Without `apis` it lists two APIs: the REST API at `/v1` and the MCP endpoint at `/mcp`. Each has `status` `/readyz` and this repository's README as its `serviceDoc`. Unknown keys are refused.
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `base_url` | URL | the origin of `public_url` | The public origin: `https://host[:port]`, no path, no credentials. It makes each `/path` below absolute |
+| `baseUrl` | URL | the origin of `public_url` | The public origin: `https://host[:port]`, no path, no credentials. It makes each `/path` below absolute |
 | `apis` | list | the REST API `/v1` and the MCP endpoint `/mcp` | The APIs, at least one |
 | `apis[].anchor` | URL or `/path` | none | The API's root. No query, no fragment. Unique in the list |
 | `apis[].title` | text | none | A name a person reads, 1 to 120 characters |
-| `apis[].service_desc` | list of links | empty | `service-desc` targets |
-| `apis[].service_doc` | list of links | empty | `service-doc` targets |
+| `apis[].serviceDesc` | list of links | empty | `service-desc` targets |
+| `apis[].serviceDoc` | list of links | empty | `service-doc` targets |
 | `apis[].status` | list of links | none | `status` targets, at least one |
-| `apis[].service_meta` | list of links | empty | `service-meta` targets |
+| `apis[].serviceMeta` | list of links | empty | `service-meta` targets |
 | `catalogs` | list of URL or `/path` | empty | Other catalogues, the `api-catalog` relation (RFC 9727 section 4.3) |
-| `max_age_secs` | whole number | 300 | `max-age` in seconds, 1 to 86400 |
+| `maxAgeSecs` | whole number | 300 | `max-age` in seconds, 1 to 86400 |
 
-A link is `{ href, type, title }`. `href` is an absolute `http(s)` URL or a `/path` on `base_url`. `type` and `title` are optional.
+A link is `{ href, type, title }`. `href` is an absolute `http(s)` URL or a `/path` on `baseUrl`. `type` and `title` are optional.
 
 A refusal names the key and never the value: `catalog.apis[1].status[0].href: names an internal path, which a public catalogue never lists`. The service stops at start when the block breaks a rule.
 
@@ -88,11 +88,11 @@ The configuration:
 
 ```yaml
 catalog:
-  base_url: https://search.example.test
+  baseUrl: https://search.example.test
   apis:
     - anchor: /v1
       title: Search REST API v1
-      service_doc:
+      serviceDoc:
         - { href: "https://docs.example.test/search", type: text/html }
       status:
         - { href: /readyz }
@@ -122,7 +122,7 @@ x-content-type-options: nosniff
 | Item | Value |
 |---|---|
 | Listener | The one listener `foundya serve` binds. The route is merged beside `/mcp`, `/v1` and the probes, with no token check |
-| Code | `crates/foundya-server/src/catalog.rs` writes the document. `crates/foundya-config/src/catalog.rs` checks the block and resolves every URL |
+| Code | `cratestack-catalog` (CrateStack 0.21.1) checks the block, resolves every URL and writes the document and the answer. `crates/foundya-config/src/catalog.rs` only fills the keys a file leaves out. `crates/foundya-server/src/app.rs` mounts the route |
 | Tests | `crates/foundya-server/tests/catalog.rs` (the document, the headers, `HEAD`, `304`, `405`, no credential needed while `/v1` answers `401`) and `crates/foundya-config` (the defaults and each refusal) |
 
 ## ✅ What was checked
