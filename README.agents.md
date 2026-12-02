@@ -40,7 +40,7 @@ workspace.
 * A new crate has a `README.md`, `readme = "README.md"`, and `[lints] workspace = true`.
 * Third-party facts carry *verified* (date and source) or *unverified*.
 
-## CrateStack facts used (*verified 2026-11-29*, `cratestack-api` 0.20.6)
+## CrateStack facts used (*verified 2026-12-02*, `cratestack-api` 0.21.1)
 
 See ADR 0001's *Agent notes*. The two that bite: an attribute line must sit directly under the signature of its procedure
 (no blank line); and `Cratestack` under `db = None` is `Copy`, so clippy refuses `.clone()` on it (until a `topic` is added).

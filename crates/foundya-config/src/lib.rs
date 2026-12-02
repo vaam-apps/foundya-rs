@@ -11,15 +11,17 @@
 //!
 //! `Config::parse(yaml, env)` takes the environment as a function, so tests never touch the process's.
 
-pub mod catalog;
+mod catalog;
 
 use std::net::SocketAddr;
 use std::time::Duration;
 
-use foundya_domain::{EngineId, InstanceId, Secret};
+use foundya_domain::{Classify, EngineId, ErrorClass, InstanceId, Secret};
 use serde::Deserialize;
 
-use crate::catalog::{CatalogConfig, RawCatalog};
+use cratestack_catalog::{CatalogError, CatalogSection};
+
+use crate::catalog::RawCatalog;
 
 /// Why the configuration was refused. It names a field or a variable, never a value.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -35,6 +37,9 @@ pub enum ConfigError {
         /// Why.
         reason: &'static str,
     },
+    /// The `catalog` block breaks a rule of `cratestack-catalog`. It names the key, never the value.
+    #[error("{0}")]
+    Catalog(CatalogError),
     /// A `${NAME}` reference names a variable that is not set.
     #[error("{field}: the environment variable {name} is not set")]
     MissingVariable {
@@ -43,6 +48,13 @@ pub enum ConfigError {
         /// The variable's name.
         name: String,
     },
+}
+
+impl Classify for ConfigError {
+    /// Every refusal is about the operator's file: [`ErrorClass::Misconfigured`].
+    fn class(&self) -> ErrorClass {
+        ErrorClass::Misconfigured
+    }
 }
 
 fn invalid(field: impl Into<String>, reason: &'static str) -> ConfigError {
@@ -171,7 +183,7 @@ pub struct Config {
     /// The engines, in order.
     pub engines: Vec<EngineConfig>,
     /// What `/.well-known/api-catalog` lists: the file's `catalog`, or the defaults derived from `public_url` (ADR 0004).
-    pub catalog: CatalogConfig,
+    pub catalog: CatalogSection,
 }
 
 /// The shortest bearer token accepted.
@@ -483,49 +495,50 @@ engines:
         Config::parse(&format!("{GOOD}catalog:\n{block}"), &good_env())
     }
 
-    const API: &str = "  apis:\n    - anchor: /v1\n      title: Search\n      service_doc: [{href: \"https://docs.example.test/search\"}]\n      status: [{href: /readyz}]\n";
+    const API: &str = "  apis:\n    - anchor: /v1\n      title: Search\n      serviceDoc: [{href: \"https://docs.example.test/search\"}]\n      status: [{href: /readyz}]\n";
 
     #[test]
     fn the_catalogue_defaults_to_the_origin_of_public_url_and_the_two_apis() {
         let c = Config::parse(GOOD, &good_env()).unwrap();
-        assert_eq!(
-            c.catalog.url,
-            "http://127.0.0.1:8080/.well-known/api-catalog"
-        );
+        assert_eq!(c.catalog.base_url, "http://127.0.0.1:8080");
         let anchors: Vec<_> = c.catalog.apis.iter().map(|a| a.anchor.as_str()).collect();
-        assert_eq!(
-            anchors,
-            ["http://127.0.0.1:8080/v1", "http://127.0.0.1:8080/mcp"]
-        );
-        assert_eq!(
-            c.catalog.apis[0].status[0].href,
-            "http://127.0.0.1:8080/readyz"
-        );
-        assert_eq!(c.catalog.max_age_secs, 300);
+        assert_eq!(anchors, ["/v1", "/mcp"]);
+        assert_eq!(c.catalog.apis[0].status[0].href, "/readyz");
+        assert_eq!(c.catalog.max_age_secs, None);
         let named = GOOD.replace(
             "auth:",
             "public_url: https://search.example.test/mcp\nauth:",
         );
         let c = Config::parse(&named, &good_env()).unwrap();
-        assert_eq!(
-            c.catalog.url,
-            "https://search.example.test/.well-known/api-catalog"
-        );
+        assert_eq!(c.catalog.base_url, "https://search.example.test");
     }
 
     #[test]
     fn a_catalog_block_sets_what_it_names_and_leaves_the_rest_to_the_defaults() {
-        let c = with_catalog(&format!("  base_url: https://search.example.test\n{API}")).unwrap();
-        assert_eq!(
-            c.catalog.url,
-            "https://search.example.test/.well-known/api-catalog"
-        );
+        let c = with_catalog(&format!("  baseUrl: https://search.example.test\n{API}")).unwrap();
+        assert_eq!(c.catalog.base_url, "https://search.example.test");
         assert_eq!(c.catalog.apis.len(), 1);
-        assert_eq!(c.catalog.apis[0].anchor, "https://search.example.test/v1");
-        let c = with_catalog("  max_age_secs: 60\n  catalogs: [\"https://other.example.test/.well-known/api-catalog\"]\n").unwrap();
-        assert_eq!(c.catalog.max_age_secs, 60);
+        assert_eq!(c.catalog.apis[0].anchor, "/v1");
+        let c = with_catalog("  maxAgeSecs: 60\n  catalogs: [\"https://other.example.test/.well-known/api-catalog\"]\n").unwrap();
+        assert_eq!(c.catalog.max_age_secs, Some(60));
         assert_eq!(c.catalog.apis.len(), 2);
         assert_eq!(c.catalog.catalogs.len(), 1);
+    }
+
+    #[test]
+    fn the_snake_case_keys_of_the_first_release_are_refused() {
+        for key in ["base_url: https://search.example.test", "max_age_secs: 60"] {
+            let e = with_catalog(&format!("  {key}\n")).unwrap_err();
+            assert!(e.to_string().contains("cannot be read"), "{e}");
+        }
+        let e = with_catalog(&API.replace("serviceDoc", "service_doc")).unwrap_err();
+        assert!(e.to_string().contains("cannot be read"), "{e}");
+    }
+
+    #[test]
+    fn a_catalog_refusal_is_misconfigured() {
+        let e = with_catalog("  maxAgeSecs: 0\n").unwrap_err();
+        assert_eq!(e.class(), ErrorClass::Misconfigured);
     }
 
     #[test]
@@ -552,16 +565,20 @@ engines:
         ] {
             let block = API.replace("{href: /readyz}", &format!("{{href: \"{href}\"}}"));
             let e = with_catalog(&block).unwrap_err();
+            let ConfigError::Catalog(refusal) = &e else {
+                panic!("{href}: {e:?}")
+            };
+            assert_eq!(refusal.key(), "catalog.apis[0].status[0].href", "{href}");
             assert_eq!(
-                e,
-                ConfigError::Invalid {
-                    field: "catalog.apis[0].status[0].href".into(),
-                    reason: match reason {
+                refusal.to_string(),
+                format!(
+                    "catalog.apis[0].status[0].href: {}",
+                    match reason {
                         "names an internal path" =>
                             "names an internal path, which a public catalogue never lists",
                         other => other,
-                    },
-                },
+                    }
+                ),
                 "{href}"
             );
             assert!(!e.to_string().contains("zzz"), "{e}");
@@ -571,7 +588,7 @@ engines:
     #[test]
     fn the_catalogue_checks_the_origin_the_anchor_and_the_required_relations() {
         let base = |v: &str| {
-            with_catalog(&format!("  base_url: {v}\n"))
+            with_catalog(&format!("  baseUrl: {v}\n"))
                 .unwrap_err()
                 .to_string()
         };
@@ -581,7 +598,7 @@ engines:
             "nonsense",
         ] {
             let e = base(v);
-            assert!(e.starts_with("catalog.base_url: "), "{e}");
+            assert!(e.starts_with("catalog.baseUrl: "), "{e}");
             assert!(!e.contains("zzz") && !e.contains("nonsense"), "{e}");
         }
         let msg = |block: String| with_catalog(&block).unwrap_err().to_string();
@@ -591,22 +608,22 @@ engines:
         );
         assert!(
             msg(API.replace(
-                "service_doc: [{href: \"https://docs.example.test/search\"}]",
+                "serviceDoc: [{href: \"https://docs.example.test/search\"}]",
                 ""
             ))
-            .contains("catalog.apis[0]: needs a service_desc or a service_doc link")
+            .contains("catalog.apis[0]: needs a serviceDesc or a serviceDoc link")
         );
         assert!(
             msg(API.replace("status: [{href: /readyz}]", "status: []"))
                 .contains("catalog.apis[0].status: needs a status link")
         );
-        assert!(msg("  apis: []\n".to_owned()).contains("catalog.apis: needs at least one API"));
+        assert!(msg("  apis: []\n".to_owned()).contains("catalog.apis: name at least one API"));
         assert!(
             msg(format!("{API}{}", &API["  apis:\n".len()..]))
                 .contains("catalog.apis[1].anchor: is listed twice")
         );
-        assert!(msg("  max_age_secs: 0\n".to_owned()).contains("catalog.max_age_secs"));
-        assert!(msg("  max_age_secs: 86401\n".to_owned()).contains("catalog.max_age_secs"));
+        assert!(msg("  maxAgeSecs: 0\n".to_owned()).contains("catalog.maxAgeSecs"));
+        assert!(msg("  maxAgeSecs: 86401\n".to_owned()).contains("catalog.maxAgeSecs"));
         assert!(msg("  basUrl: x\n".to_owned()).contains("cannot be read"));
     }
 

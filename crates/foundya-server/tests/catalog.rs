@@ -17,7 +17,7 @@ use tower::ServiceExt;
 const TOKEN: &str = "a-long-enough-token-for-tests-0123";
 const PATH: &str = "/.well-known/api-catalog";
 
-/// The file of the reference's example, in this service's key style.
+/// The file of the reference's example, .
 const EXAMPLE: &str = r#"
 version: 1
 instance: me
@@ -29,11 +29,11 @@ catalog:
   apis:
     - anchor: /v1
       title: Search REST API
-      service_doc:
+      serviceDoc:
         - { href: "https://docs.example.test/search", type: text/html }
       status:
         - { href: /readyz }
-      service_meta:
+      serviceMeta:
         - { href: /.well-known/oauth-protected-resource, type: application/json, title: MCP metadata }
 "#;
 
@@ -183,7 +183,7 @@ async fn the_catalogue_needs_no_credential_while_the_api_stays_closed() {
 async fn the_defaults_list_the_rest_api_and_the_mcp_endpoint() {
     let yaml = EXAMPLE.split("catalog:").next().unwrap();
     let config = Config::parse(yaml, &|name| (name == "TOKEN").then(|| TOKEN.to_owned())).unwrap();
-    let catalog = foundya_server::catalog::Catalog::new(&config.catalog).unwrap();
+    let catalog = cratestack::catalog::Catalog::from_section(&config.catalog).unwrap();
     let document: Value = serde_json::from_slice(catalog.body()).unwrap();
     let anchors: Vec<_> = document["linkset"]
         .as_array()
