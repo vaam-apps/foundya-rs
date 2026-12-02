@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.2.0](https://github.com/vaam-apps/foundya-rs/compare/v0.1.1...v0.2.0) (2026-12-02)
+
+
+### ⚠ BREAKING CHANGES
+
+* **config:** the keys of the `catalog` block of the configuration file change from snake_case to camelCase. The old names are refused as unknown keys.
+
+### Features
+
+* **config:** use cratestack-catalog 0.21.1 for the API catalogue ([#8](https://github.com/vaam-apps/foundya-rs/issues/8)) ([a3168f0](https://github.com/vaam-apps/foundya-rs/commit/a3168f0449518cfdc7252a930f65204e74def1f0))
+* **server:** serve a public API catalogue at /.well-known/api-catalog ([#6](https://github.com/vaam-apps/foundya-rs/issues/6)) ([63cafec](https://github.com/vaam-apps/foundya-rs/commit/63cafec0eb2c28d6ea3d5619beda3a3e4a15e9cc))
+
 ## [0.1.1](https://github.com/vaam-apps/foundya-rs/compare/v0.1.0...v0.1.1) (2026-11-29)
 
 
