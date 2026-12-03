@@ -41,9 +41,13 @@ sequenceDiagram
 | `Answered(n)` | The engine answered with `n` hits, possibly none: the site had nothing |
 | `Failed(class, reason)` | It did not answer. The class says what to do about it; the reason is a fixed phrase |
 
-An engine fails with one of these `EngineError` variants: `Unavailable` (no answer in time, or unreachable),
-`Throttled` (the site refused foundya), `Misconfigured` (a key is missing or refused), `Unreadable` (an answer the
-adapter cannot read), or `Refused` (the request cannot be served as asked).
+An engine fails with one of these `EngineError` variants:
+
+- `Unavailable`: no answer in time, or the engine is unreachable.
+- `Throttled`: the site refused foundya.
+- `Misconfigured`: a key is missing or refused.
+- `Unreadable`: the adapter cannot read the answer.
+- `Refused`: the engine cannot serve the request as asked.
 
 The rerank status is `Off` (not asked for), `NotConfigured`, `Applied` or `Failed`.
 

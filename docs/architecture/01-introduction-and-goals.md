@@ -19,7 +19,7 @@ A small metasearch service in Rust: a [CrateStack](https://cratestack.dev) serve
 MCP feature, exposing `web_search` (and, from PR 2, `fetch`). It fans a query out to engines (a brave API adapter, key-less
 sites and APIs, another foundya instance as an upstream), merges by Reciprocal Rank Fusion, and reranks on demand with a
 model it does not host. No model runs unless a caller asks for it. It replaces SearXNG for the orchestrator's web search.
-The design is ADR 0001 ([section 9](09-architecture-decisions.md)).
+The design is [ADR 0001](09-architecture-decisions.md).
 
 ## Quality goals
 
