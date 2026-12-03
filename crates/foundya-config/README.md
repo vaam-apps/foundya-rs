@@ -40,7 +40,7 @@ catalog:                     # optional (ADR 0004): what /.well-known/api-catalo
   the APIs `/v1` and `/mcp`. `Config::catalog` is a `cratestack_catalog::CatalogSection`, checked at load by the crate's rules:
   no `admin`, `internal`, `metrics`, `debug`, `pprof` or `actuator` path segment (after percent-decoding), no credentials or
   fragment in a link, no query in an anchor. A refusal is `ConfigError::Catalog`: it names the key, never the value
-  ([the reference](../../docs/reference/api-catalog.md)). The `/path` values stay as written; the server's `Catalog` makes them absolute.
+  ([the reference](../../docs/api-catalog.md)). The `/path` values stay as written; the server's `Catalog` makes them absolute.
 * Every `ConfigError` is `Classify`: `ErrorClass::Misconfigured`.
 * Unknown keys are errors at every level. `HOST` and `PORT` are the only variables read that the file does not name.
 
