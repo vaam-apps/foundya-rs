@@ -12,9 +12,17 @@ limits:
   max_results: 20
   max_hops: 1
 
-auth:
-  tokens: ["${FOUNDYA_TOKEN}"] # 24 characters or more
-  # anonymous: true            # only where nothing outside the cluster can reach the listener
+# No auth block: foundya has no authentication of its own. Whoever reaches the listener may search, so only trusted
+# callers may reach it (a NetworkPolicy, mTLS, or your own auth in front). docs/security.md.
+
+# OpenTelemetry. Optional: without an endpoint nothing is exported and the logs stay on stderr.
+# telemetry:
+#   endpoint: http://otel-collector.observability.svc:4318 # OTLP/HTTP; /v1/traces, /v1/metrics, /v1/logs are appended
+#   caller: # request headers copied onto spans and logs, never used to decide anything; these are the defaults
+#     - {header: x-edge-sub, attribute: enduser.id}
+#     - {header: x-account-id, attribute: caller.account_id}
+#     - {header: x-edge-kind, attribute: caller.kind} # add `metric: true` to label the request metrics too
+#     - {header: x-request-id, attribute: http.request.header.x-request-id}
 
 # The public API catalogue at /.well-known/api-catalog (ADR 0004). Optional: without it the service lists /v1 and /mcp at
 # the origin of public_url. Keys are camelCase (baseUrl, serviceDoc, maxAgeSecs), as in cratestack-catalog. Set baseUrl when the service is reached at another origin.

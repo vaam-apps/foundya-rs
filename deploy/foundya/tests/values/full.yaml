@@ -6,9 +6,6 @@ autoscaling:
 podDisruptionBudget:
   enabled: true
 secretEnv:
-  - name: FOUNDYA_TOKEN
-    secretName: foundya
-    key: token
   - name: BRAVE_API_KEY
     secretName: foundya
     key: brave-api-key

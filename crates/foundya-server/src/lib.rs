@@ -2,14 +2,15 @@
 //!
 //! [`router`] builds the whole HTTP surface:
 //!
-//! | Route | What | Auth |
-//! |---|---|---|
-//! | `POST /mcp` | the MCP tool `web_search` (Streamable HTTP, protocol `2026-07-28`) | bearer token |
-//! | `POST /v1/$procs/webSearch` | the same procedure over REST | bearer token |
-//! | `GET /healthz`, `GET /readyz` | liveness, and readiness (at least one engine configured) | none |
-//! | `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue (`cratestack::catalog`, RFC 9727) | none |
+//! | Route | What |
+//! |---|---|
+//! | `POST /mcp` | the MCP tool `web_search` (Streamable HTTP, protocol `2026-07-28`) |
+//! | `POST /v1/$procs/webSearch` | the same procedure over REST |
+//! | `GET /healthz`, `GET /readyz` | liveness, and readiness (at least one engine configured) |
+//! | `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue (`cratestack::catalog`, RFC 9727) |
 //!
-//! Every call but the health routes and the catalogue is authenticated before anything runs ([`auth`]): fail closed.
+//! No route authenticates ([`auth`]): the network in front of foundya decides who reaches it. Every route but the
+//! health routes gets a span, the caller attributes and a request metric (`telemetry`).
 
 pub mod auth;
 mod procedures;
@@ -28,5 +29,6 @@ pub mod generated {
 }
 
 mod app;
+mod telemetry;
 
 pub use app::{ServerError, ServerOptions, router};

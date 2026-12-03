@@ -3,8 +3,8 @@
 // `webSearch` is both a REST procedure and the MCP tool `web_search`. Both go through the same generated policy check
 // and the same body in `src/procedures.rs`.
 //
-// Who: a caller is whoever presented a configured bearer token (`auth().sub` is the fixed word `caller`), or anyone
-// when the configuration says `anonymous: true`.
+// Who: foundya authenticates no one (the owner's decision of 2026-12-03). Every request runs as the fixed caller
+// `caller` (`src/auth.rs`); the network in front of foundya decides who reaches it.
 
 datasource db {
   provider = "none"

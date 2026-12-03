@@ -11,13 +11,18 @@ use the Rust toolchain pinned in `rust-toolchain.toml`.
 ## Use it
 
 ```sh
-export FOUNDYA_TOKEN=$(openssl rand -hex 24) BRAVE_API_KEY=...   # the second is optional: drop the brave engine
+export BRAVE_API_KEY=...   # optional: drop the brave engine from the file instead
 cargo run -p foundya -- serve --config config.example.yaml
-curl -s localhost:8080/v1/'$procs'/webSearch -H "authorization: Bearer $FOUNDYA_TOKEN" \
+curl -s localhost:8080/v1/'$procs'/webSearch \
   -H 'content-type: application/json' -d '{"args":{"query":"rust language","limit":5}}'
 ```
 
-The MCP endpoint is `POST /mcp` (protocol `2026-07-28`, Streamable HTTP, the same bearer token).
+The MCP endpoint is `POST /mcp` (protocol `2026-07-28`, Streamable HTTP).
+
+## Security
+
+foundya has no authentication of its own: anyone who reaches its port can search. Keep it where only trusted callers
+reach it. How, and what the caller headers mean: [Security](docs/security.md).
 
 ## How it works
 
@@ -26,6 +31,7 @@ The MCP endpoint is `POST /mcp` (protocol `2026-07-28`, Streamable HTTP, the sam
 - [API catalogue](docs/api-catalog.md): the public list of the APIs at `/.well-known/api-catalog`.
 - [How releases work](docs/releases.md): release-please, the image and the chart.
 - The configuration file: [foundya-config](crates/foundya-config/README.md).
+- [Observability](docs/observability.md): the OpenTelemetry traces, metrics and logs, and the caller headers.
 - [Roadmap](ROADMAP.md): what is built and what comes next.
 
 ## Contributing · Security · License

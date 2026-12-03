@@ -1,0 +1,33 @@
+# OpenTelemetry on, with an export credential from a Secret, one caller header that labels metrics, and the NetworkPolicy
+# on with the collector's port allowed.
+secretEnv:
+  - name: BRAVE_API_KEY
+    secretName: foundya
+    key: brave-api-key
+  - name: OTLP_AUTH
+    secretName: foundya-otlp
+    key: authorization
+config:
+  telemetry:
+    endpoint: http://otel-collector.observability.svc:4318
+    headers:
+      authorization: "${OTLP_AUTH}"
+    environment: production
+    caller:
+      - {header: x-edge-sub, attribute: enduser.id}
+      - {header: x-account-id, attribute: caller.account_id}
+      - {header: x-edge-kind, attribute: caller.kind, metric: true}
+      - {header: x-request-id, attribute: http.request.header.x-request-id}
+networkPolicy:
+  enabled: true
+  allowFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: my-gateway
+  extraEgress:
+    - to:
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: observability
+      ports:
+        - {protocol: TCP, port: 4318}

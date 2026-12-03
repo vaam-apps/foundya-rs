@@ -1,3 +1,0 @@
-# expect: config.auth: is required
-config:
-  auth: null

@@ -46,8 +46,9 @@ printf 'Cargo.toml %s, Chart.yaml version %s, appVersion %s\n' "$cargo_version" 
 # name|values file (empty: the defaults)|render-check flags
 accepted="defaults||
 full|$here/values/full.yaml|--require-digest
-anonymous|$here/values/anonymous.yaml|
-netpol|$here/values/netpol.yaml|"
+catalog|$here/values/catalog.yaml|
+netpol|$here/values/netpol.yaml|
+telemetry|$here/values/telemetry.yaml|"
 
 printf '%s\n' "$accepted" | while IFS='|' read -r name values flags; do
     step "accepted: $name"
@@ -63,7 +64,7 @@ printf '%s\n' "$accepted" | while IFS='|' read -r name values flags; do
     kubeconform -strict -summary -kubernetes-version "$KUBERNETES_VERSION" "$work/$name.yaml"
     if [ -n "${FOUNDYA_BIN:-}" ]; then
         awk '/^  config.yaml: \|$/{c=1;next} c&&/^    /{sub(/^    /,"");print;next} c{exit}' "$work/$name.yaml" > "$work/$name.config.yaml"
-        FOUNDYA_TOKEN=0123456789abcdef0123456789abcdef BRAVE_API_KEY=dummy "$FOUNDYA_BIN" check --config "$work/$name.config.yaml"
+        BRAVE_API_KEY=dummy OTLP_AUTH=dummy "$FOUNDYA_BIN" check --config "$work/$name.config.yaml"
     fi
 done
 

@@ -16,14 +16,11 @@ by deployment.yaml.
 {{- if not .Values.config.engines -}}
 {{- fail "config.engines: needs at least one engine" -}}
 {{- end -}}
-{{- if not .Values.config.auth -}}
-{{- fail "config.auth: is required; nothing is open by default" -}}
+{{- if hasKey .Values.config "auth" -}}
+{{- fail "config.auth: foundya has no authentication any more (ADR 0005); delete the block, drop its token from secretEnv, and admit only your callers with networkPolicy" -}}
 {{- end -}}
-{{- if and .Values.config.auth.anonymous (not .Values.allowAnonymous) -}}
-{{- fail "config.auth.anonymous: refused unless allowAnonymous is true, for a service no one outside the cluster can reach" -}}
-{{- end -}}
-{{- if and .Values.config.auth.anonymous .Values.config.auth.tokens -}}
-{{- fail "config.auth: sets both tokens and anonymous" -}}
+{{- if hasKey .Values "allowAnonymous" -}}
+{{- fail "allowAnonymous: removed with config.auth; every caller that reaches the Service is served, so restrict it with networkPolicy" -}}
 {{- end -}}
 {{- if or (hasKey .Values.config "version") (hasKey .Values.config "listen") -}}
 {{- fail "config.version and config.listen are written by the chart; set service.port to move the port" -}}

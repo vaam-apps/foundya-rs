@@ -18,20 +18,19 @@ replicaCount: 1
 # -- Environment variables taken from existing Secrets: `{name, secretName, key}`. The configuration refers to them as
 # `${NAME}`. The chart never makes a Secret.
 secretEnv: []
-#  - name: FOUNDYA_TOKEN
-#    secretName: foundya
-#    key: token
 #  - name: BRAVE_API_KEY
 #    secretName: foundya
 #    key: brave-api-key
 
-# -- Allows `auth.anonymous: true` in `config`. Refused otherwise: only for a service no one outside the cluster can reach.
-allowAnonymous: false
-
 # -- foundya's configuration file (crates/foundya-config/README.md), as values. `version`, `listen` and, when unset,
-# `public_url` (`http://<service>.<namespace>.svc:<port>/mcp`) are written by the chart. Required: `instance`, `auth`,
-# `engines`. Optional `catalog` (ADR 0004): set `catalog.baseUrl` to the public origin; without it the catalogue lists the
-# Service's cluster address.
+# `public_url` (`http://<service>.<namespace>.svc:<port>/mcp`) are written by the chart. Required: `instance`, `engines`.
+# Optional `catalog` (ADR 0004): set `catalog.baseUrl` to the public origin; without it the catalogue lists the Service's
+# cluster address. Optional `telemetry` (OpenTelemetry): `endpoint` is the collector's OTLP/HTTP base URL; `caller` names the
+# request headers copied onto spans and logs (default: x-edge-sub, x-account-id, x-edge-kind, x-request-id). With
+# `networkPolicy.enabled`, a collector inside the cluster needs a rule in `networkPolicy.extraEgress`.
+#
+# foundya has no authentication of its own (ADR 0005): whoever reaches the Service can search. Turn `networkPolicy` on and
+# admit only your callers, or put mTLS or your own gateway in front. An `auth` block is refused.
 config:
   instance: foundya
   log: info
@@ -40,8 +39,6 @@ config:
     deadline: 8s
     max_results: 20
     max_hops: 1
-  auth:
-    tokens: ["${FOUNDYA_TOKEN}"]
   engines:
     - kind: brave
       api_key: "${BRAVE_API_KEY}"
@@ -62,10 +59,14 @@ resources:
 
 networkPolicy:
   # -- A NetworkPolicy: in, only `allowFrom` on the service port; out, DNS and the public internet on 443 and 80
-  # (the engines), never `egressExcept`. Off by default; a cluster that enforces policies should turn it on.
+  # (the engines), never `egressExcept`, plus `extraEgress`. Off by default; since foundya authenticates no one, turn it
+  # on wherever the cluster enforces policies.
   enabled: false
   # -- NetworkPolicy `from` entries (podSelector, namespaceSelector, ipBlock). Required when enabled.
   allowFrom: []
+  # -- More egress rules (NetworkPolicy `egress` entries), such as the OpenTelemetry collector's pod and port: the rule
+  # below refuses every private range, so a collector in the cluster is unreachable without one.
+  extraEgress: []
   # -- Private ranges the egress excludes, so foundya cannot reach the cluster or its metadata service.
   egressExcept:
     - 10.0.0.0/8

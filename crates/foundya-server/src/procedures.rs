@@ -1,7 +1,8 @@
 //! The procedure body of `schema/foundya.cstack`.
 //!
-//! The generated router (and the MCP table) has authenticated the caller, checked `@allow` and validated the arguments
-//! before this runs. All that is left is to translate to the core and back.
+//! The generated router (and the MCP table) has checked `@allow` (every request runs as the fixed caller: `crate::auth`)
+//! and validated the arguments before this runs. All that is left is to translate to the core and back, and to record
+//! each engine's part in the engine histogram.
 
 use std::sync::Arc;
 use std::time::Duration;
@@ -9,6 +10,7 @@ use std::time::Duration;
 use cratestack::{CratestackContext, CratestackError};
 use foundya_core::{EngineStatus, Outcome, RerankStatus, SearchError, SearchOptions, Searcher};
 use foundya_domain::{Hops, InstanceId, Query};
+use foundya_telemetry::Instruments;
 
 use crate::generated::cratestack_schema::{
     self, Cratestack, EngineReport, SearchHit, SearchResult, procedures,
@@ -18,6 +20,7 @@ use crate::generated::cratestack_schema::{
 #[derive(Clone)]
 pub struct Procedures {
     pub(crate) searcher: Arc<Searcher>,
+    pub(crate) instruments: Arc<Instruments>,
 }
 
 fn bad(message: &str) -> CratestackError {
@@ -108,7 +111,20 @@ impl procedures::ProcedureRegistry for Procedures {
     ) -> Result<procedures::web_search::Output, CratestackError> {
         let options = options(args.args)?;
         match self.searcher.search(options).await {
-            Ok(outcome) => Ok(result(self.searcher.settings().instance.as_str(), outcome)),
+            Ok(outcome) => {
+                for report in &outcome.engines {
+                    let status = match &report.status {
+                        EngineStatus::Answered(_) => "answered",
+                        EngineStatus::Failed(class, _) => class.as_str(),
+                    };
+                    #[allow(clippy::cast_precision_loss)]
+                    // milliseconds of one search: far below 2^52
+                    let seconds = report.millis as f64 / 1000.0;
+                    self.instruments
+                        .engine(report.engine.as_str(), status, seconds);
+                }
+                Ok(result(self.searcher.settings().instance.as_str(), outcome))
+            }
             Err(SearchError::Loop) => Err(bad("hops: the request already visited this instance")),
             Err(SearchError::Invalid(_)) => Err(bad("hops: unusable")),
         }

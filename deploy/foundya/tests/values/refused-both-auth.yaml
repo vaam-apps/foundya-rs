@@ -1,5 +1,0 @@
-# expect: sets both tokens and anonymous
-allowAnonymous: true
-config:
-  auth:
-    anonymous: true
