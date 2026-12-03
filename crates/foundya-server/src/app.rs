@@ -3,16 +3,19 @@ use std::sync::Arc;
 use cratestack::JsonCodec;
 use cratestack::axum::Router;
 use cratestack::axum::http::StatusCode;
+use cratestack::axum::middleware::from_fn_with_state;
 use cratestack::axum::routing::get;
 use cratestack::catalog::{Catalog, CatalogErrors, CatalogSection};
 use cratestack::mcp::{CredentialPresence, ProtectedResource, StreamableHttpServer};
-use foundya_config::AuthConfig;
+use foundya_config::CallerHeader;
 use foundya_core::Searcher;
+use foundya_telemetry::{CallerHeaders, Instruments};
 use url::Url;
 
-use crate::auth::TokenAuth;
+use crate::auth::OpenAccess;
 use crate::generated::cratestack_schema;
 use crate::procedures::Procedures;
+use crate::telemetry::{Observe, observe};
 
 /// Why the server could not be built.
 #[derive(Debug, thiserror::Error)]
@@ -36,8 +39,9 @@ pub struct ServerOptions {
     pub public_url: Url,
     /// More `Host` values to accept, such as the pod's address for a probe.
     pub extra_hosts: Vec<String>,
-    /// Who may call.
-    pub auth: AuthConfig,
+    /// The request headers copied onto telemetry (the configuration's `telemetry.caller`). Never used to decide
+    /// anything.
+    pub caller: Vec<CallerHeader>,
     /// What `/.well-known/api-catalog` lists (ADR 0004).
     pub catalog: CatalogSection,
 }
@@ -45,7 +49,8 @@ pub struct ServerOptions {
 /// Where the REST procedures are mounted.
 pub const REST_PREFIX: &str = "/v1";
 
-/// The whole HTTP surface.
+/// The whole HTTP surface. Build it after `foundya_telemetry::install`, whose meter provider the request and engine
+/// metrics record into.
 ///
 /// # Errors
 ///
@@ -64,9 +69,10 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
         .map_or_else(|| host.to_owned(), |p| format!("{host}:{p}"));
     let origin = format!("{}://{authority}", options.public_url.scheme());
 
-    let auth = TokenAuth::new(&options.auth);
+    let instruments = Arc::new(Instruments::new());
     let registry = Procedures {
         searcher: Arc::clone(&searcher),
+        instruments: Arc::clone(&instruments),
     };
     let db = cratestack_schema::Cratestack::builder().build();
 
@@ -76,23 +82,21 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
         registry.clone(),
         (),
         JsonCodec,
-        auth.clone(),
+        OpenAccess,
         cratestack::DEFAULT_BODY_LIMIT_BYTES,
     );
 
     // The MCP tool.
     let tools = cratestack_schema::mcp::tools(db, registry, ());
-    // A shared secret has no authorization server; the issuer list names this endpoint's own origin, which is what the
-    // metadata document says a client must ask: the operator who gave it the token.
+    // CrateStack's builder takes the protected-resource metadata of an OAuth resource. foundya has no authorization
+    // server and asks for no credential (`provider_decides` with a provider that accepts everyone), so the metadata
+    // router is not mounted: no `/.well-known/oauth-protected-resource` claims a token is needed.
     let resource = ProtectedResource::new(options.public_url.as_str(), [origin.clone()]);
     let mut hosts = vec![authority];
     hosts.extend(options.extra_hosts.iter().cloned());
-    let mut builder = StreamableHttpServer::builder(tools, auth.clone(), [origin], resource)
-        .with_allowed_hosts(hosts);
-    if auth.is_anonymous() {
-        builder = builder.with_credential_presence(CredentialPresence::provider_decides());
-    }
-    let mcp = builder
+    let mcp = StreamableHttpServer::builder(tools, OpenAccess, [origin], resource)
+        .with_allowed_hosts(hosts)
+        .with_credential_presence(CredentialPresence::provider_decides())
         .build()
         .map_err(|e| ServerError::Mcp(e.to_string()))?;
 
@@ -101,7 +105,6 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
     Ok(Router::new()
         .nest(REST_PREFIX, rest)
         .nest_service("/mcp", mcp.service())
-        .merge(mcp.metadata_router())
         .merge(catalog.router())
         .route("/healthz", get(|| async { "ok" }))
         .route(
@@ -116,5 +119,12 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
                     }
                 }
             }),
-        ))
+        )
+        .layer(from_fn_with_state(
+            Observe {
+                caller: CallerHeaders::new(&options.caller),
+                instruments,
+            },
+            observe,
+        )))
 }

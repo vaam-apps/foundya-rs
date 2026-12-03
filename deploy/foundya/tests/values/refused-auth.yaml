@@ -1,0 +1,4 @@
+# expect: config.auth: foundya has no authentication any more
+config:
+  auth:
+    tokens: ["${FOUNDYA_TOKEN}"]

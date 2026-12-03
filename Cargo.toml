@@ -10,6 +10,7 @@ members = [
     "crates/foundya-engine-wikipedia",
     "crates/foundya-core",
     "crates/foundya-config",
+    "crates/foundya-telemetry",
     "crates/foundya-server",
     "bin/foundya",
 ]
@@ -33,6 +34,7 @@ foundya-engine-brave = { path = "crates/foundya-engine-brave" }
 foundya-engine-wikipedia = { path = "crates/foundya-engine-wikipedia" }
 foundya-core = { path = "crates/foundya-core" }
 foundya-config = { path = "crates/foundya-config" }
+foundya-telemetry = { path = "crates/foundya-telemetry" }
 foundya-server = { path = "crates/foundya-server" }
 
 anyhow = "1.0.105"
@@ -46,6 +48,15 @@ cratestack = { package = "cratestack-api", version = "=0.21.1", default-features
 # The `catalog` block of the configuration file and its rules (ADR 0004), without the axum route: the config crate has no
 # server in it. It is the crate `cratestack::catalog` re-exports, so one copy is built. Pinned with the rest.
 cratestack-catalog = { version = "=0.21.1", default-features = false }
+# The `http` types axum and CrateStack use: the caller headers are read from its `HeaderMap`.
+http = "1.5.0"
+# OpenTelemetry: the API, the SDK, the OTLP exporter over HTTP (protobuf bodies, the blocking reqwest client), and the
+# `tracing` bridge. They move together (0.33.x for the first three, 0.34 for the bridge, which needs `opentelemetry`
+# 0.33), as vaam-apps/openbilling-rs pins them. *Verified 2026-12-03*: crates.io and the crates' own `Cargo.toml`.
+opentelemetry = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
+opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
+opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace", "metrics", "logs"] }
+tracing-opentelemetry = { version = "0.34.0", default-features = false }
 # reqwest 0.13, as CrateStack's client builds it: rustls with no provider of its own; `foundya` installs ring.
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "gzip", "charset"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }
@@ -53,7 +64,6 @@ serde = { version = "1.0.229", default-features = false, features = ["std", "der
 # The YAML configuration (ADR 0001): pure Rust, a budget on what a document may cost, duplicate keys refused.
 serde-saphyr = { version = "2.2.0", default-features = false, features = ["deserialize"] }
 serde_json = "1.0.154"
-subtle = "2.6.1"
 thiserror = "2.0.21"
 tokio = { version = "1.54.1" }
 tower = { version = "0.5.3", default-features = false, features = ["util"] }

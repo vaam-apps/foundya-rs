@@ -7,11 +7,16 @@
 //!   variable is an error naming the variable, never a value.
 //! * **The `catalog` block is optional** (ADR 0004): without it the service lists `/v1` and `/mcp` at the origin of
 //!   `public_url`.
-//! * **Unknown keys are errors**, at every level, and so is a file with no `auth`: nothing is open by default.
+//! * **Unknown keys are errors**, at every level. A file of an older release that still holds `auth` is refused for that
+//!   reason: foundya has no authentication of its own (the owner's decision of 2026-12-03). The network in front of it
+//!   decides who reaches it.
+//! * **The `telemetry` block is optional.** It names the OTLP collector and the request headers whose values are copied
+//!   onto spans, logs and, when asked, metrics. A header named there is never used to decide anything.
 //!
 //! `Config::parse(yaml, env)` takes the environment as a function, so tests never touch the process's.
 
 mod catalog;
+mod telemetry;
 
 use std::net::SocketAddr;
 use std::time::Duration;
@@ -22,6 +27,10 @@ use serde::Deserialize;
 use cratestack_catalog::{CatalogError, CatalogSection};
 
 use crate::catalog::RawCatalog;
+use crate::telemetry::RawTelemetry;
+pub use crate::telemetry::{
+    CallerHeader, DEFAULT_CALLER_HEADERS, MAX_CALLER_HEADERS, TelemetryConfig,
+};
 
 /// Why the configuration was refused. It names a field or a variable, never a value.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
@@ -57,7 +66,7 @@ impl Classify for ConfigError {
     }
 }
 
-fn invalid(field: impl Into<String>, reason: &'static str) -> ConfigError {
+pub(crate) fn invalid(field: impl Into<String>, reason: &'static str) -> ConfigError {
     ConfigError::Invalid {
         field: field.into(),
         reason,
@@ -78,10 +87,10 @@ struct File {
     log: Option<String>,
     #[serde(default)]
     limits: RawLimits,
-    auth: Option<RawAuth>,
     #[serde(default)]
     engines: Vec<RawEngine>,
     catalog: Option<RawCatalog>,
+    telemetry: Option<RawTelemetry>,
 }
 
 #[derive(Deserialize, Default)]
@@ -91,13 +100,6 @@ struct RawLimits {
     deadline: Option<String>,
     max_results: Option<usize>,
     max_hops: Option<u8>,
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawAuth {
-    tokens: Option<Vec<String>>,
-    anonymous: Option<bool>,
 }
 
 #[derive(Deserialize)]
@@ -116,16 +118,6 @@ enum RawEngine {
 }
 
 // ---- The configuration, validated ----
-
-/// Who may call.
-#[derive(Clone, Debug)]
-pub enum AuthConfig {
-    /// A caller must send one of these as `Authorization: Bearer <token>`.
-    Tokens(Vec<Secret>),
-    /// Anyone who can reach the listener. Only for a service no one outside the cluster can reach; it is a choice the
-    /// file must make out loud (`anonymous: true`).
-    Anonymous,
-}
 
 /// One engine to build.
 #[derive(Clone, Debug)]
@@ -178,16 +170,13 @@ pub struct Config {
     pub log: String,
     /// The limits.
     pub limits: Limits,
-    /// Who may call.
-    pub auth: AuthConfig,
     /// The engines, in order.
     pub engines: Vec<EngineConfig>,
     /// What `/.well-known/api-catalog` lists: the file's `catalog`, or the defaults derived from `public_url` (ADR 0004).
     pub catalog: CatalogSection,
+    /// Where telemetry goes, and which request headers it carries.
+    pub telemetry: TelemetryConfig,
 }
-
-/// The shortest bearer token accepted.
-pub const MIN_TOKEN_LEN: usize = 24;
 
 impl Config {
     /// Parses and validates `yaml`; `env` reads the environment variables the file's `${NAME}` references name.
@@ -231,11 +220,6 @@ impl Config {
         }
         let log = file.log.unwrap_or_else(|| "info".to_owned());
         let limits = limits(file.limits)?;
-        let auth = auth(
-            file.auth
-                .ok_or_else(|| invalid("auth", "is required: nothing is open by default"))?,
-            env,
-        )?;
         if file.engines.is_empty() {
             return Err(invalid("engines", "needs at least one engine"));
         }
@@ -254,6 +238,7 @@ impl Config {
             engines.push(engine);
         }
         let catalog = catalog::build(file.catalog, &public_url)?;
+        let telemetry = telemetry::build(file.telemetry, env)?;
         Ok(Self {
             instance,
             listen,
@@ -261,9 +246,9 @@ impl Config {
             allowed_hosts: file.allowed_hosts,
             log,
             limits,
-            auth,
             engines,
             catalog,
+            telemetry,
         })
     }
 }
@@ -313,7 +298,7 @@ fn limits(raw: RawLimits) -> Result<Limits, ConfigError> {
 }
 
 /// `500ms`, `4s`, `2m`: a whole number and a unit, from 1 ms to 10 minutes.
-fn duration(field: &str, value: &str) -> Result<Duration, ConfigError> {
+pub(crate) fn duration(field: &str, value: &str) -> Result<Duration, ConfigError> {
     let (digits, unit) = value.split_at(
         value
             .find(|c: char| !c.is_ascii_digit())
@@ -337,31 +322,6 @@ fn duration(field: &str, value: &str) -> Result<Duration, ConfigError> {
         return Err(invalid(field, "must be from 1ms to 10m"));
     }
     Ok(d)
-}
-
-fn auth(raw: RawAuth, env: &dyn Fn(&str) -> Option<String>) -> Result<AuthConfig, ConfigError> {
-    match (raw.tokens, raw.anonymous) {
-        (Some(_), Some(_)) => Err(invalid("auth", "sets both tokens and anonymous")),
-        (None, None | Some(false)) => {
-            Err(invalid("auth", "sets neither tokens nor anonymous: true"))
-        }
-        (None, Some(true)) => Ok(AuthConfig::Anonymous),
-        (Some(tokens), _) => {
-            if tokens.is_empty() {
-                return Err(invalid("auth.tokens", "needs at least one token"));
-            }
-            let mut out = Vec::new();
-            for (i, reference) in tokens.iter().enumerate() {
-                let field = format!("auth.tokens[{i}]");
-                let secret = secret(&field, reference, env)?;
-                if secret.expose().len() < MIN_TOKEN_LEN {
-                    return Err(invalid(field, "the token is shorter than 24 characters"));
-                }
-                out.push(secret);
-            }
-            Ok(AuthConfig::Tokens(out))
-        }
-    }
 }
 
 fn engine(
@@ -409,7 +369,7 @@ fn engine(
 }
 
 /// A secret field is exactly `${NAME}`, `NAME` of `A-Z`, `0-9` and `_`.
-fn secret(
+pub(crate) fn secret(
     field: &str,
     value: &str,
     env: &dyn Fn(&str) -> Option<String>,
@@ -443,8 +403,6 @@ mod tests {
 
     use super::*;
 
-    const TOKEN: &str = "0123456789abcdef0123456789abcdef";
-
     fn env_of(pairs: &[(&str, &str)]) -> impl Fn(&str) -> Option<String> {
         let map: HashMap<String, String> = pairs
             .iter()
@@ -456,8 +414,6 @@ mod tests {
     const GOOD: &str = r#"
 version: 1
 instance: foundya-a
-auth:
-  tokens: ["${FOUNDYA_TOKEN}"]
 engines:
   - kind: brave
     api_key: "${BRAVE_API_KEY}"
@@ -467,7 +423,7 @@ engines:
 "#;
 
     fn good_env() -> impl Fn(&str) -> Option<String> {
-        env_of(&[("FOUNDYA_TOKEN", TOKEN), ("BRAVE_API_KEY", "brave-key")])
+        env_of(&[("BRAVE_API_KEY", "brave-key")])
     }
 
     #[test]
@@ -488,7 +444,7 @@ engines:
         assert!(
             matches!(&c.engines[1], EngineConfig::Wikipedia { language, .. } if language == "fr")
         );
-        assert!(!format!("{c:?}").contains("brave-key") && !format!("{c:?}").contains(TOKEN));
+        assert!(!format!("{c:?}").contains("brave-key"));
     }
 
     fn with_catalog(block: &str) -> Result<Config, ConfigError> {
@@ -506,8 +462,8 @@ engines:
         assert_eq!(c.catalog.apis[0].status[0].href, "/readyz");
         assert_eq!(c.catalog.max_age_secs, None);
         let named = GOOD.replace(
-            "auth:",
-            "public_url: https://search.example.test/mcp\nauth:",
+            "engines:",
+            "public_url: https://search.example.test/mcp\nengines:",
         );
         let c = Config::parse(&named, &good_env()).unwrap();
         assert_eq!(c.catalog.base_url, "https://search.example.test");
@@ -630,7 +586,6 @@ engines:
     #[test]
     fn host_and_port_are_honoured_and_nothing_else_is() {
         let env = env_of(&[
-            ("FOUNDYA_TOKEN", TOKEN),
             ("BRAVE_API_KEY", "k"),
             ("HOST", "127.0.0.1"),
             ("PORT", "9000"),
@@ -640,17 +595,13 @@ engines:
             Config::parse(GOOD, &env).unwrap().listen,
             "127.0.0.1:9000".parse().unwrap()
         );
-        let bad = env_of(&[
-            ("FOUNDYA_TOKEN", TOKEN),
-            ("BRAVE_API_KEY", "k"),
-            ("PORT", "http"),
-        ]);
+        let bad = env_of(&[("BRAVE_API_KEY", "k"), ("PORT", "http")]);
         assert!(Config::parse(GOOD, &bad).is_err());
     }
 
     #[test]
     fn a_missing_variable_is_named_and_a_literal_secret_is_refused() {
-        let e = Config::parse(GOOD, &env_of(&[("FOUNDYA_TOKEN", TOKEN)])).unwrap_err();
+        let e = Config::parse(GOOD, &env_of(&[])).unwrap_err();
         assert_eq!(
             e,
             ConfigError::MissingVariable {
@@ -664,18 +615,17 @@ engines:
     }
 
     #[test]
-    fn nothing_is_open_by_default() {
-        let no_auth = GOOD.replace("auth:\n  tokens: [\"${FOUNDYA_TOKEN}\"]\n", "");
-        assert!(Config::parse(&no_auth, &good_env()).is_err());
-        let both = GOOD.replace("tokens:", "anonymous: true\n  tokens:");
-        assert!(Config::parse(&both, &good_env()).is_err());
-        let open = GOOD.replace("tokens: [\"${FOUNDYA_TOKEN}\"]", "anonymous: true");
-        assert!(matches!(
-            Config::parse(&open, &good_env()).unwrap().auth,
-            AuthConfig::Anonymous
-        ));
-        let short = env_of(&[("FOUNDYA_TOKEN", "short"), ("BRAVE_API_KEY", "k")]);
-        assert!(Config::parse(GOOD, &short).is_err());
+    fn a_file_with_the_auth_block_of_an_older_release_is_refused() {
+        for block in [
+            "auth:\n  tokens: [\"${FOUNDYA_TOKEN}\"]\n",
+            "auth:\n  anonymous: true\n",
+        ] {
+            let e = Config::parse(&format!("{GOOD}{block}"), &good_env()).unwrap_err();
+            assert!(
+                matches!(&e, ConfigError::Syntax(m) if m.contains("auth")),
+                "{e}"
+            );
+        }
     }
 
     #[test]
@@ -728,7 +678,6 @@ mod example {
     fn the_example_file_is_valid_and_holds_no_secret() {
         let text = include_str!("../../../config.example.yaml");
         let env = |name: &str| match name {
-            "FOUNDYA_TOKEN" => Some("0123456789abcdef0123456789abcdef".to_owned()),
             "BRAVE_API_KEY" => Some("k".to_owned()),
             _ => None,
         };

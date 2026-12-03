@@ -11,6 +11,8 @@ foundya --version
 
 The default `--config` is `/etc/foundya/config.yaml`. Everything is in that one file (see `config.example.yaml` and
 `foundya-config`); `HOST` and `PORT` are the only variables read that the file does not name. Logs go to stderr, filtered by
-the file's `log`. The process installs rustls's ring provider before any HTTP client exists.
+the file's `log`. With `telemetry.endpoint` set, spans, metrics and logs also go to that collector
+([foundya-telemetry](../../crates/foundya-telemetry/README.md)). `serve` flushes them for at most 5 seconds on the way out.
+It warns at start that it authenticates no one. The process installs rustls's ring provider before any HTTP client exists.
 
 Tests: `cargo test -p foundya`.

@@ -1,20 +1,18 @@
-//! The API catalogue (ADR 0004, RFC 9727), in process: the document, the headers, `HEAD`, `304`, `405`, and that the route
-//! needs no credential while the real API stays closed.
+//! The API catalogue (ADR 0004, RFC 9727), in process: the document, the headers, `HEAD`, `304`, `405`.
 #![allow(clippy::unwrap_used)] // test helpers: a failed unwrap is a failed test
 
 use std::sync::Arc;
 
 use cratestack::axum::Router;
 use cratestack::axum::body::Body;
-use foundya_config::{AuthConfig, Config};
+use foundya_config::Config;
 use foundya_core::{EngineSlot, Searcher, Settings};
-use foundya_domain::{InstanceId, RawHit, Secret};
+use foundya_domain::{InstanceId, RawHit};
 use foundya_server::{ServerOptions, router};
 use foundya_testkit::StubEngine;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-const TOKEN: &str = "a-long-enough-token-for-tests-0123";
 const PATH: &str = "/.well-known/api-catalog";
 
 /// The file of the reference's example, .
@@ -22,8 +20,6 @@ const EXAMPLE: &str = r#"
 version: 1
 instance: me
 public_url: https://search.example.test/mcp
-auth:
-  tokens: ["${TOKEN}"]
 engines: [{kind: wikipedia}]
 catalog:
   apis:
@@ -34,12 +30,11 @@ catalog:
       status:
         - { href: /readyz }
       serviceMeta:
-        - { href: /.well-known/oauth-protected-resource, type: application/json, title: MCP metadata }
+        - { href: "https://docs.example.test/search/meta", type: application/json, title: Search metadata }
 "#;
 
 fn app() -> Router {
-    let config =
-        Config::parse(EXAMPLE, &|name| (name == "TOKEN").then(|| TOKEN.to_owned())).unwrap();
+    let config = Config::parse(EXAMPLE, &|_| None).unwrap();
     let slots = vec![EngineSlot::new(Arc::new(StubEngine::answering(
         "a",
         vec![RawHit::new("https://rust-lang.org/", "Rust", "A language")],
@@ -52,7 +47,7 @@ fn app() -> Router {
     let options = ServerOptions {
         public_url: "https://search.example.test/mcp".parse().unwrap(),
         extra_hosts: vec![],
-        auth: AuthConfig::Tokens(vec![Secret::new(TOKEN)]),
+        caller: config.telemetry.caller,
         catalog: config.catalog,
     };
     router(searcher, &options).unwrap()
@@ -108,8 +103,8 @@ async fn the_catalogue_is_a_linkset_with_the_profile_and_the_headers_of_the_refe
             {"anchor": "https://search.example.test/v1",
              "service-doc": [{"href": "https://docs.example.test/search", "type": "text/html"}],
              "status": [{"href": "https://search.example.test/readyz"}],
-             "service-meta": [{"href": "https://search.example.test/.well-known/oauth-protected-resource",
-                               "type": "application/json", "title": "MCP metadata"}]},
+             "service-meta": [{"href": "https://docs.example.test/search/meta",
+                               "type": "application/json", "title": "Search metadata"}]},
         ]})
     );
 }
@@ -166,23 +161,9 @@ async fn any_other_method_is_a_405_that_names_get_and_head() {
 }
 
 #[tokio::test]
-async fn the_catalogue_needs_no_credential_while_the_api_stays_closed() {
-    let app = app();
-    assert_eq!(send(&app, request("GET", &[])).await.status(), 200);
-    let search = http::Request::post("/v1/$procs/webSearch")
-        .header("content-type", "application/json")
-        .body(Body::from(json!({"args": {"query": "rust"}}).to_string()))
-        .unwrap();
-    assert_eq!(send(&app, search).await.status(), 401);
-    // A wrong token changes nothing for the catalogue.
-    let wrong = send(&app, request("GET", &[("authorization", "Bearer nope")])).await;
-    assert_eq!(wrong.status(), 200);
-}
-
-#[tokio::test]
 async fn the_defaults_list_the_rest_api_and_the_mcp_endpoint() {
     let yaml = EXAMPLE.split("catalog:").next().unwrap();
-    let config = Config::parse(yaml, &|name| (name == "TOKEN").then(|| TOKEN.to_owned())).unwrap();
+    let config = Config::parse(yaml, &|_| None).unwrap();
     let catalog = cratestack::catalog::Catalog::from_section(&config.catalog).unwrap();
     let document: Value = serde_json::from_slice(catalog.body()).unwrap();
     let anchors: Vec<_> = document["linkset"]

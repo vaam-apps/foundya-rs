@@ -11,7 +11,11 @@ flowchart LR
   wiki["Wikipedia API<br/>[External system]<br/>Articles, no key"]
   rerank["Reranker<br/>[External model, planned adapter]<br/>Reorders the best candidates"]
   upstream["Another foundya instance<br/>[Planned upstream]<br/>Chains instances into a mesh"]
-  agent -->|"web_search, MCP or REST, bearer token"| foundya
+  front["Your network or proxy<br/>[mTLS, NetworkPolicy, your auth]<br/>Decides who reaches foundya"]
+  collector["OpenTelemetry collector<br/>[External system, optional]<br/>Traces, metrics, logs"]
+  agent -->|"web_search, MCP or REST"| front
+  front -->|"the request, caller headers"| foundya
+  foundya -.->|"OTLP/HTTP"| collector
   op -->|"config.yaml, environment variables"| foundya
   foundya -->|"search, HTTPS"| brave
   foundya -->|"search, HTTPS"| wiki
@@ -21,8 +25,10 @@ flowchart LR
 
 | Neighbour | What crosses the boundary | Where in the code |
 |---|---|---|
-| An agent or any client | `POST /mcp` (MCP, Streamable HTTP) or `POST /v1/$procs/webSearch` (REST), with a bearer token. Out: results and a report per engine | `crates/foundya-server` |
-| A client with no token | `GET /.well-known/api-catalog`, `/healthz`, `/readyz` | [API catalogue](../api-catalog.md) |
+| An agent or any client | `POST /mcp` (MCP, Streamable HTTP) or `POST /v1/$procs/webSearch` (REST). No credential: whoever reaches the listener may search. Out: results and a report per engine | `crates/foundya-server` |
+| The network in front | Who reaches foundya at all (mTLS, a NetworkPolicy, the deployer's own auth). It may add caller headers (`x-edge-sub`, `x-account-id`, …) and a W3C `traceparent`; foundya copies them onto telemetry only | `crates/foundya-telemetry` |
+| Any client | `GET /.well-known/api-catalog`, `/healthz`, `/readyz` | [API catalogue](../api-catalog.md) |
+| An OpenTelemetry collector | Optional. Spans, metrics and logs over OTLP/HTTP, with the caller attributes | `crates/foundya-telemetry` |
 | The operator | One YAML file. Secrets are `${ENV}` references; only `HOST`, `PORT` and the variables the file names are read | `crates/foundya-config` |
 | Brave Search API | A query and the API key; web results | `crates/foundya-engine-brave` |
 | Wikipedia API | A query; articles. No key | `crates/foundya-engine-wikipedia` |

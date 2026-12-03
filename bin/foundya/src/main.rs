@@ -1,11 +1,13 @@
 //! The foundya service: `foundya serve`, `foundya check`.
 //!
 //! The binary only composes: it reads the one configuration file ([`foundya_config`]), builds the engines it names,
-//! hands them to [`foundya_core::Searcher`] and serves [`foundya_server::router`] until `SIGINT` or `SIGTERM`.
+//! hands them to [`foundya_core::Searcher`] and serves [`foundya_server::router`] until `SIGINT` or `SIGTERM`, with the
+//! telemetry of [`foundya_telemetry::install`].
 
 use std::net::SocketAddr;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::time::Duration;
 
 use anyhow::{Context, Result};
 use clap::{Parser, Subcommand};
@@ -138,18 +140,16 @@ async fn main() -> Result<()> {
         }
         Command::Serve { config } => {
             let config = load(&config)?;
-            tracing_subscriber::fmt()
-                .with_env_filter(
-                    tracing_subscriber::EnvFilter::try_new(&config.log)
-                        .context("log: not a tracing filter")?,
-                )
-                .with_writer(std::io::stderr)
-                .init();
+            let telemetry = foundya_telemetry::install(
+                &config.log,
+                &config.telemetry,
+                config.instance.as_str(),
+            )?;
             let searcher = Arc::new(searcher(&config)?);
             let options = ServerOptions {
                 public_url: Url::parse(&config.public_url).context("public_url")?,
                 extra_hosts: config.allowed_hosts.clone(),
-                auth: config.auth.clone(),
+                caller: config.telemetry.caller.clone(),
                 catalog: config.catalog.clone(),
             };
             let app = router(searcher, &options)?;
@@ -157,10 +157,15 @@ async fn main() -> Result<()> {
                 .await
                 .with_context(|| format!("cannot listen on {}", config.listen))?;
             let addr: SocketAddr = listener.local_addr()?;
-            tracing::info!(%addr, instance = %config.instance, engines = config.engines.len(), "foundya is serving");
-            cratestack::axum::serve(listener, app)
+            tracing::info!(%addr, instance = %config.instance, engines = config.engines.len(), exporting = telemetry.exporting(), "foundya is serving");
+            tracing::warn!(
+                "foundya authenticates no one: only trusted callers may reach this listener (README, Security)"
+            );
+            let served = cratestack::axum::serve(listener, app)
                 .with_graceful_shutdown(shutdown())
-                .await?;
+                .await;
+            telemetry.shutdown(Duration::from_secs(5)).await;
+            served?;
             Ok(())
         }
     }

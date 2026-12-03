@@ -39,18 +39,18 @@ has 'privileged: true' && fail "a container is privileged"
 has 'mountPath: /etc/foundya' || fail "the configuration is not mounted at /etc/foundya"
 has -- '--config' || fail "serve is not told where the configuration is"
 
-# A secret value in the render: an api_key, or a token under `tokens:`, that is not a ${NAME} reference.
+# A secret value in the render: an api_key, or an export header under `headers:`, that is not a ${NAME} reference.
 if grep -E '^\s+(- )?api_key:' "$render" | grep -Ev '\$\{[A-Z][A-Z0-9_]*\}' | grep -q .; then
     fail "an api_key in the configuration is not a \${NAME} reference"
 fi
 awk '
-    /^ *tokens:/ { match($0, /^ */); base = RLENGTH; in_tokens = 1; next }
-    in_tokens {
+    /^ *headers:/ { match($0, /^ */); base = RLENGTH; in_headers = 1; next }
+    in_headers {
         match($0, /^ */)
-        if (RLENGTH <= base && $0 !~ /^ *- /) { in_tokens = 0; next }
-        if ($0 ~ /^ *- /) { if ($0 !~ /\$\{[A-Z][A-Z0-9_]*\}/) print "literal" }
-        else in_tokens = 0
-    }' "$render" | grep -q literal && fail "a token in the configuration is not a \${NAME} reference"
+        if (RLENGTH <= base) { in_headers = 0; next }
+        if ($0 !~ /\$\{[A-Z][A-Z0-9_]*\}/) print "literal"
+    }' "$render" | grep -q literal && fail "an export header in the configuration is not a \${NAME} reference"
+grep -Eq '^ +auth:' "$render" && fail "the configuration has an auth block, which foundya refuses"
 
 # Environment variables: only secretKeyRef, never a value.
 if grep -Eq '^\s+- name: [A-Z_]+$' "$render"; then

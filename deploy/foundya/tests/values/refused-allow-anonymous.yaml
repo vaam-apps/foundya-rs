@@ -1,0 +1,2 @@
+# expect: allowAnonymous: removed with config.auth
+allowAnonymous: true

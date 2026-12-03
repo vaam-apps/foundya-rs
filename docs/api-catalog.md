@@ -8,7 +8,7 @@ foundya serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 972
 |---|---|
 | Path | `/.well-known/api-catalog`, at the root of the origin |
 | Methods | `GET` and `HEAD`. Any other method gets `405` with `Allow: GET, HEAD` |
-| Authentication | None. The route sits outside every token, signature and certificate check |
+| Authentication | None, like every route of foundya |
 | `Content-Type` | `application/linkset+json; profile="https://www.rfc-editor.org/info/rfc9727"` |
 | `Accept` | Ignored. The linkset is the only format |
 | Status codes | `200`, `304` when `If-None-Match` names the current `ETag`, `405` |
@@ -55,7 +55,7 @@ A major version is its own API entry with its own anchor path (`/v1`, `/v2`). Th
 
 ### Authentication
 
-The catalogue says nothing about how to authenticate. A caller reads that from the API's documentation and from the `401` the API answers with. The catalogue is public: it lists links and never data.
+The catalogue says nothing about how to authenticate. foundya has no authentication of its own. The deployment in front of it decides who reaches it ([README](../README.md#security)). The catalogue is public: it lists links and never data.
 
 ### What it lists
 
@@ -121,7 +121,7 @@ x-content-type-options: nosniff
 
 | Item | Value |
 |---|---|
-| Listener | The one listener `foundya serve` binds. The route is merged beside `/mcp`, `/v1` and the probes, with no token check |
+| Listener | The one listener `foundya serve` binds. The route is merged beside `/mcp`, `/v1` and the probes, like every other route |
 | Code | `cratestack-catalog` (CrateStack 0.21.1) checks the block, resolves every URL and writes the document and the answer. `crates/foundya-config/src/catalog.rs` only fills the keys a file leaves out. `crates/foundya-server/src/app.rs` mounts the route |
 | Tests | `crates/foundya-server/tests/catalog.rs` (the document, the headers, `HEAD`, `304`, `405`, no credential needed while `/v1` answers `401`) and `crates/foundya-config` (the defaults and each refusal) |
 

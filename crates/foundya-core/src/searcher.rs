@@ -8,6 +8,7 @@ use foundya_domain::{
 use foundya_merge::{Ranked, fuse};
 use foundya_ports::{Engine, EngineKind, RerankDocument, Reranker};
 use tokio::task::JoinSet;
+use tracing::Instrument;
 
 /// How a [`Searcher`] behaves. None of it is per request.
 #[derive(Clone, Debug)]
@@ -263,14 +264,29 @@ impl Searcher {
             let engine = Arc::clone(&slot.engine);
             let request = request.clone();
             let own = self.settings.engine_timeout;
-            set.spawn(async move {
-                let t0 = Instant::now();
-                let budget = own.min(request.deadline.left(t0));
-                let result = tokio::time::timeout(budget, engine.search(&request))
-                    .await
-                    .unwrap_or(Err(EngineError::Unavailable("timed out")));
-                (i, result, millis(t0.elapsed()))
-            });
+            // One span per engine, a child of the request's: the trace shows the fan-out. It holds the engine's name
+            // and outcome, never the query.
+            let span = tracing::info_span!(
+                "engine",
+                otel.name = format!("engine {}", engine.id()),
+                foundya.engine = %engine.id(),
+                foundya.engine.status = tracing::field::Empty,
+            );
+            set.spawn(
+                async move {
+                    let t0 = Instant::now();
+                    let budget = own.min(request.deadline.left(t0));
+                    let result = tokio::time::timeout(budget, engine.search(&request))
+                        .await
+                        .unwrap_or(Err(EngineError::Unavailable("timed out")));
+                    let status = result
+                        .as_ref()
+                        .map_or_else(|e| e.class().as_str(), |_| "answered");
+                    tracing::Span::current().record("foundya.engine.status", status);
+                    (i, result, millis(t0.elapsed()))
+                }
+                .instrument(span),
+            );
         }
         let mut answers: Vec<Vec<RawHit>> = vec![Vec::new(); self.slots.len()];
         let mut reports: Vec<Option<EngineReport>> = vec![None; self.slots.len()];

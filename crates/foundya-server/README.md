@@ -4,12 +4,12 @@ The CrateStack server of foundya-rs (CrateStack 0.21.1, `cratestack-api`: proced
 
 `router(searcher, &ServerOptions)` builds:
 
-| Route | What | Auth |
-|---|---|---|
-| `POST /mcp` | the MCP tool `web_search` (Streamable HTTP, protocol `2026-07-28`); `GET /.well-known/oauth-protected-resource` | bearer |
-| `POST /v1/$procs/webSearch` | the same procedure over REST; the body is `{"args": {"query": "…"}}` | bearer |
-| `GET /healthz`, `GET /readyz` | liveness; readiness (503 with no engine) | none |
-| `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue (RFC 9727, [ADR 0004](../../docs/architecture/09-architecture-decisions.md)), built once from `ServerOptions::catalog` by `cratestack::catalog::Catalog` (CrateStack 0.21.1) | none |
+| Route | What |
+|---|---|
+| `POST /mcp` | the MCP tool `web_search` (Streamable HTTP, protocol `2026-07-28`) |
+| `POST /v1/$procs/webSearch` | the same procedure over REST; the body is `{"args": {"query": "…"}}` |
+| `GET /healthz`, `GET /readyz` | liveness; readiness (503 with no engine) |
+| `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue (RFC 9727, [ADR 0004](../../docs/architecture/09-architecture-decisions.md)), built once from `ServerOptions::catalog` by `cratestack::catalog::Catalog` (CrateStack 0.21.1) |
 
 The schema is `schema/foundya.cstack`; the procedure body is `src/procedures.rs` and translates to `foundya-core`.
 
@@ -17,9 +17,15 @@ The schema is `schema/foundya.cstack`; the procedure body is `src/procedures.rs`
   `visited`: set by another foundya instance calling this one), `budgetMs` (lowers this instance's deadline).
 * **Answer**: `results[]` (`url`, `title`, `snippet`, `engines`, `score`), `engines[]` (one report per engine: `answered` with a
   `count`, or the error class with a fixed `reason`), `rerank` (`off`, `not_configured`, `applied`, `failed`), `instance`.
-* **Auth**: `auth::TokenAuth` over the configuration's `AuthConfig`. No bearer, two `Authorization` headers or an unknown
-  token is a 401 before anything runs; tokens are compared in constant time. `anonymous: true` accepts everyone and switches
-  the MCP guard to `provider_decides`.
+* **No authentication** (ADR 0005): `auth::OpenAccess` runs every request as the fixed caller `caller` and reads no
+  header. The MCP guard is `provider_decides`, and the router has no `/.well-known/oauth-protected-resource`. The network in front
+  decides who reaches foundya.
+* **Telemetry per request** (`src/telemetry.rs`, every route but the probes). A span named `{method} {route}` continues
+  the request's W3C `traceparent` and holds the caller attributes of `ServerOptions::caller`. The request is also one
+  `http.server.request.duration` sample and one `request served` log. `procedures.rs` records `foundya.engine.duration`
+  per engine. Build the router after `foundya_telemetry::install`.
 * **MCP guard**: the `Host` must be the `public_url`'s host and port (or an `allowed_hosts` entry); a foreign `Origin` is 403.
 
-Tests: `cargo test -p foundya-server` (REST and MCP in process, over a scripted engine; `tests/catalog.rs` holds the catalogue's document, headers, `HEAD`, `304`, `405` and that it needs no token while `/v1` answers `401`).
+Tests: `cargo test -p foundya-server`. `tests/http.rs` runs REST and MCP in process, over a scripted engine.
+`tests/catalog.rs` holds the catalogue's document, headers, `HEAD`, `304` and `405`. `tests/telemetry.rs` holds one
+request's trace, caller attributes, logs and metric labels, over in-memory exporters.

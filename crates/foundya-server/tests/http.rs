@@ -1,22 +1,20 @@
-//! The whole HTTP surface, in process: REST and MCP, with and without a token, over a scripted engine.
+//! The whole HTTP surface, in process: REST and MCP over a scripted engine, open to every caller.
 #![allow(clippy::unwrap_used)] // test helpers: a failed unwrap is a failed test
 
 use std::sync::Arc;
 
 use cratestack::axum::Router;
 use cratestack::axum::body::Body;
-use foundya_config::AuthConfig;
 use foundya_core::{EngineSlot, Searcher, Settings};
-use foundya_domain::{EngineError, InstanceId, RawHit, Secret};
+use foundya_domain::{EngineError, InstanceId, RawHit};
 use foundya_server::{ServerOptions, router};
 use foundya_testkit::StubEngine;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-const TOKEN: &str = "a-long-enough-token-for-tests-0123";
 const HOST: &str = "foundya.test:8080";
 
-fn app(auth: AuthConfig, engines: Vec<StubEngine>) -> Router {
+fn app(engines: Vec<StubEngine>) -> Router {
     let slots = engines
         .into_iter()
         .map(|e| EngineSlot::new(Arc::new(e)))
@@ -29,7 +27,7 @@ fn app(auth: AuthConfig, engines: Vec<StubEngine>) -> Router {
     let options = ServerOptions {
         public_url: format!("http://{HOST}/mcp").parse().unwrap(),
         extra_hosts: vec![],
-        auth,
+        caller: foundya_config::TelemetryConfig::default().caller,
         catalog: catalog_config(),
     };
     router(searcher, &options).unwrap()
@@ -38,15 +36,11 @@ fn app(auth: AuthConfig, engines: Vec<StubEngine>) -> Router {
 /// The catalogue the defaults give for `HOST`.
 fn catalog_config() -> cratestack::catalog::CatalogSection {
     let yaml = format!(
-        "version: 1\ninstance: me\npublic_url: http://{HOST}/mcp\nauth: {{anonymous: true}}\nengines: [{{kind: wikipedia}}]\n"
+        "version: 1\ninstance: me\npublic_url: http://{HOST}/mcp\nengines: [{{kind: wikipedia}}]\n"
     );
     foundya_config::Config::parse(&yaml, &|_| None)
         .unwrap()
         .catalog
-}
-
-fn tokens() -> AuthConfig {
-    AuthConfig::Tokens(vec![Secret::new(TOKEN)])
 }
 
 fn two_engines() -> Vec<StubEngine> {
@@ -75,22 +69,15 @@ async fn send(app: &Router, request: http::Request<Body>) -> (u16, Value) {
     )
 }
 
-fn rest(token: Option<&str>, body: &Value) -> http::Request<Body> {
-    let mut r = http::Request::post("/v1/$procs/webSearch")
+fn rest(body: &Value) -> http::Request<Body> {
+    http::Request::post("/v1/$procs/webSearch")
         .header("content-type", "application/json")
-        .header("host", HOST);
-    if let Some(t) = token {
-        r = r.header("authorization", format!("Bearer {t}"));
-    }
-    r.body(Body::from(body.to_string())).unwrap()
+        .header("host", HOST)
+        .body(Body::from(body.to_string()))
+        .unwrap()
 }
 
-fn mcp(
-    token: Option<&str>,
-    method: &str,
-    name: Option<&str>,
-    params: &Value,
-) -> http::Request<Body> {
+fn mcp(method: &str, name: Option<&str>, params: &Value) -> http::Request<Body> {
     let body = json!({"jsonrpc":"2.0","id":1,"method":method,"params": params});
     let mut r = http::Request::post("/mcp")
         .header("host", HOST)
@@ -100,9 +87,6 @@ fn mcp(
         .header("mcp-method", method);
     if let Some(n) = name {
         r = r.header("mcp-name", n);
-    }
-    if let Some(t) = token {
-        r = r.header("authorization", format!("Bearer {t}"));
     }
     r.body(Body::from(body.to_string())).unwrap()
 }
@@ -118,38 +102,60 @@ fn meta(mut params: Value) -> Value {
 
 #[tokio::test]
 async fn health_routes_are_open_and_readiness_needs_an_engine() {
-    let ready = app(tokens(), two_engines());
+    let ready = app(two_engines());
     let get = |p: &str| http::Request::get(p).body(Body::empty()).unwrap();
     assert_eq!(send(&ready, get("/healthz")).await.0, 200);
     assert_eq!(send(&ready, get("/readyz")).await.0, 200);
-    let empty = app(tokens(), vec![]);
+    let empty = app(vec![]);
     assert_eq!(send(&empty, get("/readyz")).await.0, 503);
     assert_eq!(send(&empty, get("/healthz")).await.0, 200);
 }
 
 #[tokio::test]
-async fn rest_needs_a_configured_token() {
-    let app = app(tokens(), two_engines());
+async fn rest_needs_no_credential_and_ignores_one() {
+    let app = app(two_engines());
     let body = json!({"args": {"query": "rust"}});
-    assert_eq!(send(&app, rest(None, &body)).await.0, 401);
-    assert_eq!(
-        send(&app, rest(Some("not-the-token-not-the-token-xx"), &body))
-            .await
-            .0,
-        401
-    );
-    let (status, answer) = send(&app, rest(Some(TOKEN), &body)).await;
+    let (status, answer) = send(&app, rest(&body)).await;
     assert_eq!(status, 200, "{answer}");
+    let mut with_bearer = rest(&body);
+    with_bearer
+        .headers_mut()
+        .insert("authorization", "Bearer anything".parse().unwrap());
+    assert_eq!(send(&app, with_bearer).await.0, 200);
+}
+
+#[tokio::test]
+async fn caller_headers_change_nothing_in_the_answer() {
+    let app = app(two_engines());
+    let body = json!({"args": {"query": "rust"}});
+    let (_, plain) = send(&app, rest(&body)).await;
+    let mut stamped = rest(&body);
+    for (name, value) in [
+        ("x-edge-sub", "person-1"),
+        ("x-account-id", "person-1"),
+        ("x-edge-kind", "phone"),
+        ("x-request-id", "r-1"),
+    ] {
+        stamped.headers_mut().insert(name, value.parse().unwrap());
+    }
+    let (status, answer) = send(&app, stamped).await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["results"], plain["results"]);
+}
+
+#[tokio::test]
+async fn no_oauth_metadata_is_served() {
+    let app = app(two_engines());
+    let get = http::Request::get("/.well-known/oauth-protected-resource")
+        .body(Body::empty())
+        .unwrap();
+    assert_eq!(send(&app, get).await.0, 404);
 }
 
 #[tokio::test]
 async fn rest_answers_merged_results_and_says_which_engine_failed() {
-    let app = app(tokens(), two_engines());
-    let (status, answer) = send(
-        &app,
-        rest(Some(TOKEN), &json!({"args": {"query": "rust", "limit": 5}})),
-    )
-    .await;
+    let app = app(two_engines());
+    let (status, answer) = send(&app, rest(&json!({"args": {"query": "rust", "limit": 5}}))).await;
     assert_eq!(status, 200, "{answer}");
     assert_eq!(answer["results"][0]["url"], "https://rust-lang.org/");
     assert_eq!(answer["results"][0]["engines"], json!(["a"]));
@@ -164,42 +170,24 @@ async fn rest_answers_merged_results_and_says_which_engine_failed() {
 
 #[tokio::test]
 async fn rest_refuses_a_bad_query_and_a_request_that_visited_us() {
-    let app = app(tokens(), two_engines());
+    let app = app(two_engines());
     for bad in [
         json!({"args": {"query": ""}}),
         json!({"args": {"query": "x", "limit": 99}}),
         json!({"args": {"query": "x\ny"}}),
     ] {
-        let (status, _) = send(&app, rest(Some(TOKEN), &bad)).await;
+        let (status, _) = send(&app, rest(&bad)).await;
         assert!((400..500).contains(&status), "{bad} -> {status}");
     }
     let looped = json!({"args": {"query": "x", "hops": {"remaining": 2, "visited": ["me"]}}});
-    let (status, answer) = send(&app, rest(Some(TOKEN), &looped)).await;
+    let (status, answer) = send(&app, rest(&looped)).await;
     assert_eq!(status, 400, "{answer}");
 }
 
 #[tokio::test]
-async fn anonymous_mode_accepts_a_caller_with_no_token() {
-    let app = app(AuthConfig::Anonymous, two_engines());
-    let (status, _) = send(&app, rest(None, &json!({"args": {"query": "rust"}}))).await;
-    assert_eq!(status, 200);
-    let call = mcp(
-        None,
-        "tools/call",
-        Some("web_search"),
-        &meta(json!({"name": "web_search", "arguments": {"args": {"query": "rust"}}})),
-    );
-    let (status, reply) = send(&app, call).await;
-    assert_eq!(status, 200, "{reply}");
-}
-
-#[tokio::test]
-async fn mcp_lists_the_one_tool_and_calls_it() {
-    let app = app(tokens(), two_engines());
-    let (status, _) = send(&app, mcp(None, "tools/list", None, &meta(json!({})))).await;
-    assert_eq!(status, 401, "no token, no tool list");
-
-    let (status, listed) = send(&app, mcp(Some(TOKEN), "tools/list", None, &meta(json!({})))).await;
+async fn mcp_lists_the_one_tool_and_calls_it_without_a_credential() {
+    let app = app(two_engines());
+    let (status, listed) = send(&app, mcp("tools/list", None, &meta(json!({})))).await;
     assert_eq!(status, 200, "{listed}");
     let tools = listed["result"]["tools"].as_array().unwrap();
     assert_eq!(tools.len(), 1);
@@ -207,11 +195,7 @@ async fn mcp_lists_the_one_tool_and_calls_it() {
 
     let params =
         meta(json!({"name": "web_search", "arguments": {"args": {"query": "rust", "limit": 1}}}));
-    let (status, reply) = send(
-        &app,
-        mcp(Some(TOKEN), "tools/call", Some("web_search"), &params),
-    )
-    .await;
+    let (status, reply) = send(&app, mcp("tools/call", Some("web_search"), &params)).await;
     assert_eq!(status, 200, "{reply}");
     assert_eq!(reply["result"]["isError"], json!(false), "{reply}");
     let structured = &reply["result"]["structuredContent"];
@@ -221,14 +205,14 @@ async fn mcp_lists_the_one_tool_and_calls_it() {
 
 #[tokio::test]
 async fn mcp_refuses_a_foreign_host_and_a_foreign_origin() {
-    let app = app(tokens(), two_engines());
+    let app = app(two_engines());
     let params = meta(json!({"name": "web_search", "arguments": {"args": {"query": "rust"}}}));
-    let mut wrong_host = mcp(Some(TOKEN), "tools/call", Some("web_search"), &params);
+    let mut wrong_host = mcp("tools/call", Some("web_search"), &params);
     wrong_host
         .headers_mut()
         .insert("host", "evil.example".parse().unwrap());
     assert_ne!(send(&app, wrong_host).await.0, 200);
-    let mut wrong_origin = mcp(Some(TOKEN), "tools/call", Some("web_search"), &params);
+    let mut wrong_origin = mcp("tools/call", Some("web_search"), &params);
     wrong_origin
         .headers_mut()
         .insert("origin", "https://evil.example".parse().unwrap());

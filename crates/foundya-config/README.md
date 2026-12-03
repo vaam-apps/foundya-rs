@@ -15,9 +15,6 @@ limits:                      # all optional
   deadline: 8s               # the whole search
   max_results: 20            # 1 to 50
   max_hops: 1                # 0 to 4: the hops a request with none stated may make
-auth:                        # required; exactly one of:
-  tokens: ["${FOUNDYA_TOKEN}"]   # bearer tokens of 24 characters or more
-  # anonymous: true              # only where nothing outside the cluster can reach the listener
 engines:                     # at least one; each may set `id` and `weight` (0.01 to 100)
   - kind: brave
     api_key: "${BRAVE_API_KEY}"
@@ -31,7 +28,26 @@ catalog:                     # optional (ADR 0004): what /.well-known/api-catalo
       serviceDoc: [{href: "https://docs.example.test/search", type: text/html}]
       status: [{href: /readyz}]
   # catalogs: []             # other catalogues (the api-catalog relation); maxAgeSecs: 300 (1 to 86400)
+telemetry:                   # optional: OpenTelemetry (foundya-telemetry)
+  endpoint: http://otel-collector.observability.svc:4318   # OTLP/HTTP base URL; absent: nothing is exported
+  headers: {authorization: "${OTLP_AUTH}"}   # optional export headers, ${NAME} references only; needs endpoint
+  service_name: foundya      # service.name (default foundya)
+  environment: production    # deployment.environment.name, when set
+  sample_ratio: 1.0          # 0 to 1, for traces that arrive with no parent
+  metric_interval: 30s       # 1s to 10m
+  caller:                    # request headers copied onto spans and logs (at most 8); these are the defaults
+    - {header: x-edge-sub, attribute: enduser.id}
+    - {header: x-account-id, attribute: caller.account_id}
+    - {header: x-edge-kind, attribute: caller.kind}      # `metric: true` also labels the request histogram
+    - {header: x-request-id, attribute: http.request.header.x-request-id}
 ```
+
+* **There is no `auth` block.** foundya authenticates no one (the owner's decision of 2026-12-03). The parser refuses an
+  older file that still holds `auth`, as an unknown key. Delete the block, and protect the listener from the network
+  ([README](../../README.md#security)).
+* foundya copies a caller header onto telemetry and nothing else. A header name is lower case. The parser refuses
+  `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `traceparent`, `tracestate` and `baggage`. `caller: []`
+  reads none.
 
 * A secret field is exactly `${NAME}` (`A-Z`, `0-9`, `_`): its value comes from the environment variable `NAME`. A literal
   secret is refused, so a key is never in git by accident.

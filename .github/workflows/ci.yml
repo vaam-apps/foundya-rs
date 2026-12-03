@@ -173,8 +173,8 @@ jobs:
           push: false
           cache-from: type=gha,scope=foundya-${{ matrix.arch }}
       # `--version` and `--help` never touch the network. This runs `serve` itself from the static image, on this runner's
-      # architecture (the musl binary is otherwise never run: the tests run the glibc host build). The configuration is
-      # anonymous and holds one engine that is only contacted when asked, so nothing leaves the runner.
+      # architecture (the musl binary is otherwise never run: the tests run the glibc host build). The configuration
+      # holds one engine that is only contacted when asked, so nothing leaves the runner.
       - name: Serve from the image
         run: |
           set -euo pipefail
@@ -183,8 +183,6 @@ jobs:
           instance: ci
           listen: 0.0.0.0:8080
           public_url: http://127.0.0.1:8080/mcp
-          auth:
-            anonymous: true
           engines:
             - kind: wikipedia
           YAML

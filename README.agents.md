@@ -46,8 +46,9 @@ For people: [README.md](README.md). Rules and commands: [AGENTS.md](AGENTS.md).
 | `foundya-engine-brave` | http, ports | `BraveConfig` (refuses an empty key), `BraveEngine` |
 | `foundya-engine-wikipedia` | http, ports | `WikipediaConfig`, `WikipediaEngine` |
 | `foundya-core` | domain, ports, merge, tokio | `Searcher`, `Settings`, `EngineSlot`, `SearchOptions`, `Outcome`, `EngineReport`, `EngineStatus`, `RerankStatus`, `SearchError` |
-| `foundya-config` | domain, `serde-saphyr` | `Config::parse(yaml, &env)`, `AuthConfig`, `EngineConfig`, `Limits`, `ConfigError` |
-| `foundya-server` | core, config, `cratestack` | `schema/foundya.cstack`, `generated`, `procedures.rs`, `auth.rs`, `app.rs` (`router`, `ServerOptions`) |
+| `foundya-config` | domain, `serde-saphyr` | `Config::parse(yaml, &env)`, `EngineConfig`, `Limits`, `TelemetryConfig`, `CallerHeader`, `ConfigError` |
+| `foundya-telemetry` | config, `opentelemetry*`, `tracing-opentelemetry` | `install` (subscriber, OTLP exporters, propagator), `Guard`, `CallerHeaders`, `Caller`, `attach`, `parent`, `Instruments`, `LogLayer` |
+| `foundya-server` | core, config, telemetry, `cratestack` | `schema/foundya.cstack`, `generated`, `procedures.rs`, `auth.rs` (`OpenAccess`), `telemetry.rs` (the request middleware), `app.rs` (`router`, `ServerOptions`) |
 | `bin/foundya` | everything | `serve`, `check` |
 
 Arrows point inward: adapters and the core depend on the ports; the ports bind the domain; the domain depends on nothing of the
@@ -63,8 +64,12 @@ workspace.
   itself added (`a_request_that_visited_us_is_a_loop_and_engines_see_us_visited`).
 * An error never holds a value: no query, key, URL or header text in any `EngineError`, `ConfigError` or `InvalidInput`
   message; a `Secret` never prints.
-* The configuration refuses a literal secret, a missing `auth`, an unknown key, an `engine_timeout` over the `deadline`.
-* Auth is checked before a procedure runs, on `/mcp` and on `/v1`; only `/healthz` and `/readyz` are open.
+* The configuration refuses a literal secret, an unknown key and an `engine_timeout` over the `deadline`. An old `auth`
+  block is an unknown key. So is a caller header that names a credential or the trace context.
+* No route authenticates (`OpenAccess`). Telemetry copies a caller header and nothing decides on one: only
+  `foundya-telemetry` and the middleware read them.
+* A metric label comes from a closed set: method, route, status, engine, error class. A caller header labels a metric
+  only when the file marks it `metric`. A path, a query or a person never does by default.
 * A new dependency is added once, in the root `[workspace.dependencies]`; members say `{ workspace = true }`. Internal crates
   are declared there too, never by `path = "../.."`.
 * Every public error implements `Classify` or is a `thiserror` enum in a binary-facing crate; `unwrap` and `expect` stay out of
