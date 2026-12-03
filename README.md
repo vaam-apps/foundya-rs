@@ -26,6 +26,7 @@ The MCP endpoint is `POST /mcp` (protocol `2026-07-28`, Streamable HTTP, the sam
 - [API catalogue](docs/api-catalog.md): the public list of the APIs at `/.well-known/api-catalog`.
 - [How releases work](docs/releases.md): release-please, the image and the chart.
 - The configuration file: [foundya-config](crates/foundya-config/README.md).
+- [Roadmap](ROADMAP.md): what is built and what comes next.
 
 ## Contributing · Security · License
 
