@@ -931,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "foundya"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "anyhow",
  "clap",
@@ -953,7 +953,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-config"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cratestack-catalog",
  "foundya-domain",
@@ -965,7 +965,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-core"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "foundya-domain",
  "foundya-merge",
@@ -978,7 +978,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-domain"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "serde_json",
@@ -987,7 +987,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-engine-brave"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "foundya-domain",
@@ -1004,7 +1004,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-engine-wikipedia"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "foundya-domain",
@@ -1021,7 +1021,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-http"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "foundya-domain",
  "foundya-testkit",
@@ -1033,7 +1033,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-merge"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "foundya-domain",
  "url",
@@ -1041,7 +1041,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-ports"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "foundya-domain",
@@ -1049,7 +1049,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-server"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "cratestack-api",
  "foundya-config",
@@ -1075,7 +1075,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-telemetry"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "foundya-config",
  "http",
@@ -1093,7 +1093,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-testkit"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "async-trait",
  "axum",
