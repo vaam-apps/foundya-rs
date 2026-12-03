@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.0](https://github.com/vaam-apps/foundya-rs/compare/v0.2.0...v0.3.0) (2026-12-03)
+
+
+### ⚠ BREAKING CHANGES
+
+* the `auth` block of the configuration file is removed. A file that still holds it is refused as an unknown key, and the chart refuses `config.auth` and `allowAnonymous`. Delete the block, drop FOUNDYA_TOKEN from `secretEnv`, and admit only trusted callers to the Service (for example with `networkPolicy`), since foundya now serves every caller that reaches it.
+
+### Features
+
+* drop authentication and export OpenTelemetry with caller headers ([#12](https://github.com/vaam-apps/foundya-rs/issues/12)) ([881d3d9](https://github.com/vaam-apps/foundya-rs/commit/881d3d9765f5c8cb4f6996146ad9a368e0f45471))
+
+
+### Documentation
+
+* bring the roadmap back to the repository ([#11](https://github.com/vaam-apps/foundya-rs/issues/11)) ([4a5d41c](https://github.com/vaam-apps/foundya-rs/commit/4a5d41c9ae9a6dda3c60568903912998ef88e382))
+* revamp to a short README, a small arc42 and tiny pages ([#9](https://github.com/vaam-apps/foundya-rs/issues/9)) ([590726a](https://github.com/vaam-apps/foundya-rs/commit/590726aba8d553baef7ecdbeb7f7a757faeab4c0))
+
 ## [0.2.0](https://github.com/vaam-apps/foundya-rs/compare/v0.1.1...v0.2.0) (2026-12-02)
 
 
