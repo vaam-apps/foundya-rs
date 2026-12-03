@@ -6,5 +6,5 @@ Unless required by applicable law or agreed to in writing, software distributed 
 an "AS IS" BASIS, WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
 
 Prior art: the design of the merge (Reciprocal Rank Fusion over normalised URLs) was informed by reading the README of
-MikeLuu99/metasearch-rust. No code of that project, or of NetLops/SoSearch (CC BY-NC 4.0), is used or copied. See
-docs/adr/0001-a-metasearch-mcp-server-over-an-engine-port.md.
+MikeLuu99/metasearch-rust. No code of that project, or of NetLops/SoSearch (CC BY-NC 4.0), is used or copied. See ADR 0001,
+listed in docs/architecture/09-architecture-decisions.md.

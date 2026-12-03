@@ -28,8 +28,9 @@ For people: [README.md](README.md). Rules and commands: [AGENTS.md](AGENTS.md).
 9. **Mark third-party facts** *verified* (date and source) or *unverified*.
 10. **This repository is public.** Nothing about a market, a price, a customer or a deployment goes in it. No secrets.
 11. **Every crate has a `README.md`** (and `readme = "README.md"`); update it with any change to the crate's public API.
-12. **Decisions are ADRs** in `docs/adr/NNNN-kebab-title.md`, next number, with a row in `docs/adr/README.md`. Change a past
-    decision with a dated *Amended* note, never silently.
+12. **Decisions are ADRs**, kept by the maintainers in their private context repository, numbered on from the last one;
+    [section 9](docs/architecture/09-architecture-decisions.md) lists them. Change a past decision with a dated *Amended*
+    note, never silently.
 13. **`unsafe` is forbidden; `unwrap` and `expect` warn** (CI turns warnings into errors). Test helpers say
     `#![allow(clippy::unwrap_used)]` with a reason.
 

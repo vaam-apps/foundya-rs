@@ -1,6 +1,6 @@
 # API catalogue reference
 
-foundya serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the REST API, the MCP endpoint, their documentation and their health endpoint from the origin alone. The decision record is [ADR 0004](../adr/0004-serve-a-public-api-catalogue.md).
+foundya serves a public API catalogue at `/.well-known/api-catalog`, as [RFC 9727](https://www.rfc-editor.org/rfc/rfc9727.html) defines it. A client finds the REST API, the MCP endpoint, their documentation and their health endpoint from the origin alone. The decision record is [ADR 0004](architecture/09-architecture-decisions.md).
 
 ## 🌐 The endpoint
 
@@ -63,7 +63,7 @@ The catalogue lists the APIs a caller reaches at this origin. It never lists an 
 
 ## ⚙️ Configuration
 
-foundya reads a `catalog:` block of its one YAML file ([ADR 0001](../adr/0001-a-metasearch-mcp-server-over-an-engine-port.md)). Keys are `camelCase`, as `cratestack-catalog` reads them (the rest of the file is `snake_case`). The block is **optional**, and so is each key in it. Without `baseUrl` the service uses the origin of `public_url`. Without `apis` it lists two APIs: the REST API at `/v1` and the MCP endpoint at `/mcp`. Each has `status` `/readyz` and this repository's README as its `serviceDoc`. Unknown keys are refused.
+foundya reads a `catalog:` block of its one YAML file ([ADR 0001](architecture/09-architecture-decisions.md)). Keys are `camelCase`, as `cratestack-catalog` reads them (the rest of the file is `snake_case`). The block is **optional**, and so is each key in it. Without `baseUrl` the service uses the origin of `public_url`. Without `apis` it lists two APIs: the REST API at `/v1` and the MCP endpoint at `/mcp`. Each has `status` `/readyz` and this repository's README as its `serviceDoc`. Unknown keys are refused.
 
 | Key | Type | Default | Description |
 |---|---|---|---|

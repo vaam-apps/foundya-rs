@@ -11,6 +11,6 @@ Merges the ranked lists of several engines.
   seen first, so the answer is deterministic.
 
 Method: Cormack, Clarke and Büttcher, *Reciprocal Rank Fusion outperforms Condorcet and individual rank learning
-methods*, SIGIR 2009. No code of another project is copied; see `docs/adr/0001-*` for the prior art that was read.
+methods*, SIGIR 2009. No code of another project is copied; see `NOTICE` for the prior art that was read.
 
 Tests: `cargo test -p foundya-merge`.
