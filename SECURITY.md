@@ -11,6 +11,9 @@ private advisory, and we will agree on the fix and the disclosure there.
 
 ## What foundya does not protect
 
+The deployment guide: [docs/security.md](docs/security.md).
+
+
 foundya has no authentication of its own. Whoever can reach its port can search with your engine keys. The network in front
 of it must decide who gets through: a NetworkPolicy, mTLS, or your own gateway that authenticates callers.
 

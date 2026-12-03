@@ -159,7 +159,7 @@ async fn main() -> Result<()> {
             let addr: SocketAddr = listener.local_addr()?;
             tracing::info!(%addr, instance = %config.instance, engines = config.engines.len(), exporting = telemetry.exporting(), "foundya is serving");
             tracing::warn!(
-                "foundya authenticates no one: only trusted callers may reach this listener (README, Security)"
+                "foundya authenticates no one: only trusted callers may reach this listener (docs/security.md)"
             );
             let served = cratestack::axum::serve(listener, app)
                 .with_graceful_shutdown(shutdown())

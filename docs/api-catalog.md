@@ -55,7 +55,7 @@ A major version is its own API entry with its own anchor path (`/v1`, `/v2`). Th
 
 ### Authentication
 
-The catalogue says nothing about how to authenticate. foundya has no authentication of its own. The deployment in front of it decides who reaches it ([README](../README.md#security)). The catalogue is public: it lists links and never data.
+The catalogue says nothing about how to authenticate. foundya has no authentication of its own. The deployment in front of it decides who reaches it ([Security](security.md)). The catalogue is public: it lists links and never data.
 
 ### What it lists
 

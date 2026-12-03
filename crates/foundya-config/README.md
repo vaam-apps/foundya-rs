@@ -44,7 +44,7 @@ telemetry:                   # optional: OpenTelemetry (foundya-telemetry)
 
 * **There is no `auth` block.** foundya authenticates no one (the owner's decision of 2026-12-03). The parser refuses an
   older file that still holds `auth`, as an unknown key. Delete the block, and protect the listener from the network
-  ([README](../../README.md#security)).
+  ([Security](../../docs/security.md)).
 * foundya copies a caller header onto telemetry and nothing else. A header name is lower case. The parser refuses
   `authorization`, `proxy-authorization`, `cookie`, `set-cookie`, `traceparent`, `tracestate` and `baggage`. `caller: []`
   reads none.

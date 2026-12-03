@@ -1,5 +1,5 @@
 //! foundya authenticates no one (the owner's decision of 2026-12-03). Every request that reaches the listener runs as
-//! the fixed caller `caller`; the network in front of foundya decides who reaches it (README.md, "Security").
+//! the fixed caller `caller`; the network in front of foundya decides who reaches it (docs/security.md).
 //!
 //! CrateStack still asks an `AuthProvider` for every call, and its MCP guard refuses a context that names no caller.
 //! [`OpenAccess`] answers with the fixed caller and reads no header: in particular, no caller header of the
