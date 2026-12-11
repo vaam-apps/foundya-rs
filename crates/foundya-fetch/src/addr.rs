@@ -88,6 +88,10 @@ fn refusal_v6(ip: Ipv6Addr) -> Option<&'static str> {
         () if s[0] == 0x2001 && s[1] == 2 && s[2] == 0 => "a benchmarking address",
         // 2001:10::/28, ORCHID, a retired range of non-routable identifiers.
         () if s[0] == 0x2001 && s[1] & 0xfff0 == 0x0010 => "a retired ORCHID address",
+        // 2001:20::/28, ORCHIDv2: identifiers, not routable.
+        () if s[0] == 0x2001 && s[1] & 0xfff0 == 0x0020 => "an ORCHIDv2 address",
+        // 5f00::/16, segment-routing SIDs: internal to an operator's network.
+        () if s[0] == 0x5f00 => "a segment-routing address",
         () => return None,
     })
 }

@@ -38,6 +38,12 @@ link-local, reserved and benchmarking ranges and `networkPolicy.clusterCIDRs`. P
 that are not in a private block go in `fetch.refuse_ranges`, and your own domains in `fetch.refuse_names`
 (`config.example.yaml`). A page's text comes back under a line that says it is untrusted.
 
+## What the logs show
+
+At the default level (`info`) foundya logs no address a caller asked for. At `debug` the HTTP client logs the addresses it
+connects to, so the pages a caller reads are in the logs. Keep `debug` for a short look, and treat those logs as holding
+what callers read.
+
 ## Caller headers
 
 **Caller headers are for telemetry only.** Your gateway can say who is calling in request headers. The defaults are

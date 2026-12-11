@@ -12,3 +12,9 @@ secretEnv:
 config:
   public_url: https://search.example.test/mcp
   allowed_hosts: ["foundya.search.svc:8080"]
+
+networkPolicy:
+  allowFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: caller

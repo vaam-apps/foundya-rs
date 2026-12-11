@@ -4,7 +4,7 @@ instance: foundya # this instance's name: what the mesh's visited set holds
 listen: 0.0.0.0:8080 # HOST and PORT, when set, replace the address and the port
 public_url: http://foundya.search.svc:8080/mcp # how clients reach /mcp; its host and port are the Host it accepts
 # allowed_hosts: [] # more Host values to accept
-log: info
+log: info # `debug` also logs the addresses web_fetch connects to
 
 limits:
   engine_timeout: 4s

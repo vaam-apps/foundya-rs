@@ -63,7 +63,8 @@ networkPolicy:
   # On by default: foundya authenticates no one, and `web_fetch` makes it connect where a caller says, so this is its
   # second wall. Turn it off only where something else holds the same lines.
   enabled: true
-  # -- NetworkPolicy `from` entries (podSelector, namespaceSelector, ipBlock): the callers. Empty admits nobody.
+  # -- NetworkPolicy `from` entries (podSelector, namespaceSelector, ipBlock): the callers. Required while the policy is on:
+  # the chart refuses an empty list, which would admit nobody.
   allowFrom: []
   # -- The cluster's resolver pods, the only place DNS may go (both selectors must match).
   dns:

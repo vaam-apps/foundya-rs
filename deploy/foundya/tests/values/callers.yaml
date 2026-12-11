@@ -1,0 +1,6 @@
+# The least a deployment sets now that the NetworkPolicy is on by default: who may call.
+networkPolicy:
+  allowFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: caller

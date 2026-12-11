@@ -16,6 +16,7 @@ whole of its safety.
   checked again and fetched on a connection of its own, five at most.
 * No cookie, credential, proxy or header of the caller's. 10 s to connect, 20 s a request, 30 s in all, 2 MiB read, 50,000
   characters of text, text types only. No script runs.
+* At log level `debug` the HTTP client logs the addresses it connects to. At `info` nothing of an address is logged.
 * `FetchError` is `Classify` (`Invalid` or `Unavailable`) and never holds the address it refused.
 
 Tests: `cargo test -p foundya-fetch`, against a server on loopback that the tests exempt by address. No network.

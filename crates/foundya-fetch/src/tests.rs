@@ -103,6 +103,10 @@ fn every_refused_range_of_v6_is_refused_and_a_public_one_is_not() {
         "2001:2::1",
         "2001:10::1",
         "2001:1f::1",
+        "2001:20::1",
+        "2001:2f::1",
+        "5f00::1",
+        "5fff::1",
         // A v4 inside a v6, in each form: mapped, compatible, translated, NAT64 and 6to4.
         "::ffff:127.0.0.1",
         "::ffff:7f00:1",
@@ -134,7 +138,9 @@ fn every_refused_range_of_v6_is_refused_and_a_public_one_is_not() {
         "fe7f::1",
         "3fff:1000::1",
         "2001:2:1::1",
-        "2001:20::1",
+        "2001:30::1",
+        "5f01::1",
+        "5eff::1",
     ];
     for text in allowed {
         assert!(refusal(ip(text)).is_none(), "{text} must be allowed");

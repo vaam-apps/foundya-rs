@@ -50,4 +50,7 @@ by deployment.yaml.
 {{- if and .Values.podDisruptionBudget.enabled (le (int .Values.podDisruptionBudget.maxUnavailable) 0) -}}
 {{- fail "podDisruptionBudget.maxUnavailable: must be at least 1, or the budget blocks every drain" -}}
 {{- end -}}
+{{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.allowFrom) -}}
+{{- fail "networkPolicy.allowFrom: is required when networkPolicy.enabled (the default); an empty list would admit nobody. Name your callers, or set networkPolicy.enabled to false where something else holds the same lines" -}}
+{{- end -}}
 {{- end -}}
