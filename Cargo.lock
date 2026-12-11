@@ -931,7 +931,7 @@ dependencies = [
 
 [[package]]
 name = "foundya"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "anyhow",
  "clap",
@@ -953,7 +953,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-config"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "cratestack-catalog",
  "foundya-domain",
@@ -966,7 +966,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-core"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "foundya-domain",
  "foundya-merge",
@@ -979,7 +979,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-domain"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "serde",
  "serde_json",
@@ -988,7 +988,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-engine-brave"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "foundya-domain",
@@ -1005,7 +1005,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-engine-wikipedia"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "foundya-domain",
@@ -1022,7 +1022,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-fetch"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "foundya-domain",
@@ -1035,7 +1035,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-http"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "foundya-domain",
  "foundya-testkit",
@@ -1047,7 +1047,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-merge"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "foundya-domain",
  "url",
@@ -1055,7 +1055,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-ports"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "foundya-domain",
@@ -1063,7 +1063,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-server"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "cratestack-api",
  "foundya-config",
@@ -1091,7 +1091,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-telemetry"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "foundya-config",
  "http",
@@ -1109,7 +1109,7 @@ dependencies = [
 
 [[package]]
 name = "foundya-testkit"
-version = "0.4.1"
+version = "0.4.2"
 dependencies = [
  "async-trait",
  "axum",

@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.2](https://github.com/vaam-apps/foundya-rs/compare/v0.4.1...v0.4.2) (2026-12-11)
+
+
+### Bug Fixes
+
+* **build:** Cargo.lock names the workspace at 0.4.1, so the image builds with --locked ([#17](https://github.com/vaam-apps/foundya-rs/issues/17)) ([dd78dea](https://github.com/vaam-apps/foundya-rs/commit/dd78deaa9c898a2f8662869998d0c041be14e81e))
+
 ## [0.4.1](https://github.com/vaam-apps/foundya-rs/compare/v0.4.0...v0.4.1) (2026-12-11)
 
 
