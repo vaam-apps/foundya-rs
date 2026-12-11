@@ -13,6 +13,7 @@ publish.workspace = true
 foundya-domain.workspace = true
 foundya-core.workspace = true
 foundya-config.workspace = true
+foundya-fetch.workspace = true
 foundya-telemetry.workspace = true
 cratestack.workspace = true
 serde.workspace = true
@@ -31,6 +32,7 @@ foundya-ports.workspace = true
 opentelemetry.workspace = true
 opentelemetry_sdk = { workspace = true, features = ["testing"] }
 serde_json.workspace = true
+rustls.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread"] }
 tower.workspace = true
 tracing-subscriber.workspace = true

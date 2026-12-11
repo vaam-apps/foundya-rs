@@ -24,6 +24,12 @@ limits:
 #     - {header: x-edge-kind, attribute: caller.kind} # add `metric: true` to label the request metrics too
 #     - {header: x-request-id, attribute: http.request.header.x-request-id}
 
+# The page reader (`web_fetch`). Optional. It refuses every private, loopback, link-local, metadata and cluster name or
+# address by itself; list here what it cannot know: a pod or service range that is outside a private block, and domains.
+# fetch:
+#   refuse_ranges: [100.96.0.0/11, "fd00:10::/32"]
+#   refuse_names: [corp.example]
+
 # The public API catalogue at /.well-known/api-catalog (ADR 0004). Optional: without it the service lists /v1 and /mcp at
 # the origin of public_url. Keys are camelCase (baseUrl, serviceDoc, maxAgeSecs), as in cratestack-catalog. Set baseUrl when the service is reached at another origin.
 # catalog:

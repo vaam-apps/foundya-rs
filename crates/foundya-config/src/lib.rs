@@ -91,6 +91,18 @@ struct File {
     engines: Vec<RawEngine>,
     catalog: Option<RawCatalog>,
     telemetry: Option<RawTelemetry>,
+    #[serde(default)]
+    fetch: RawFetch,
+}
+
+/// The `fetch` block: what the page reader refuses beyond its built-in rule.
+#[derive(Deserialize, Default)]
+#[serde(deny_unknown_fields)]
+struct RawFetch {
+    #[serde(default)]
+    refuse_ranges: Vec<String>,
+    #[serde(default)]
+    refuse_names: Vec<String>,
 }
 
 #[derive(Deserialize, Default)]
@@ -176,6 +188,9 @@ pub struct Config {
     pub catalog: CatalogSection,
     /// Where telemetry goes, and which request headers it carries.
     pub telemetry: TelemetryConfig,
+    /// What the page reader refuses beyond its built-in rule: the pod and service ranges of the cluster that are not in a
+    /// private block, and name suffixes.
+    pub fetch: foundya_fetch::Policy,
 }
 
 impl Config {
@@ -239,6 +254,7 @@ impl Config {
         }
         let catalog = catalog::build(file.catalog, &public_url)?;
         let telemetry = telemetry::build(file.telemetry, env)?;
+        let fetch = fetch(file.fetch)?;
         Ok(Self {
             instance,
             listen,
@@ -249,8 +265,36 @@ impl Config {
             engines,
             catalog,
             telemetry,
+            fetch,
         })
     }
+}
+
+fn fetch(raw: RawFetch) -> Result<foundya_fetch::Policy, ConfigError> {
+    let mut refuse_ranges = Vec::new();
+    for range in &raw.refuse_ranges {
+        refuse_ranges.push(foundya_fetch::Cidr::parse(range).map_err(|_| {
+            invalid(
+                "fetch.refuse_ranges",
+                "each must be an address or a range such as 10.96.0.0/12",
+            )
+        })?);
+    }
+    for name in &raw.refuse_names {
+        let name = name.trim_matches('.');
+        if name.is_empty()
+            || name.contains(|c: char| !(c.is_ascii_alphanumeric() || c == '.' || c == '-'))
+        {
+            return Err(invalid(
+                "fetch.refuse_names",
+                "each must be a domain such as corp.example",
+            ));
+        }
+    }
+    Ok(foundya_fetch::Policy {
+        refuse_ranges,
+        refuse_names: raw.refuse_names,
+    })
 }
 
 fn parse_listen(value: &str) -> Result<SocketAddr, ConfigError> {
@@ -445,6 +489,28 @@ engines:
             matches!(&c.engines[1], EngineConfig::Wikipedia { language, .. } if language == "fr")
         );
         assert!(!format!("{c:?}").contains("brave-key"));
+    }
+
+    #[test]
+    fn the_fetch_block_names_extra_ranges_and_names_and_refuses_what_is_not_one() {
+        let c = Config::parse(GOOD, &good_env()).unwrap();
+        assert_eq!(c.fetch, foundya_fetch::Policy::default());
+        let with = |block: &str| Config::parse(&format!("{GOOD}fetch:\n{block}"), &good_env());
+        let c = with(
+            "  refuse_ranges: [10.96.0.0/12, \"fd00:10::/32\"]\n  refuse_names: [corp.example]\n",
+        )
+        .unwrap();
+        assert_eq!(c.fetch.refuse_ranges.len(), 2);
+        assert_eq!(c.fetch.refuse_names, ["corp.example"]);
+        for bad in [
+            "  refuse_ranges: [\"10.0.0.0/33\"]\n",
+            "  refuse_ranges: [nonsense]\n",
+            "  refuse_names: [\"a b\"]\n",
+            "  refuse_names: [\"\"]\n",
+            "  allow: [x]\n",
+        ] {
+            assert!(with(bad).is_err(), "{bad}");
+        }
     }
 
     fn with_catalog(block: &str) -> Result<Config, ConfigError> {

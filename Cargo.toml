@@ -5,6 +5,7 @@ members = [
     "crates/foundya-ports",
     "crates/foundya-testkit",
     "crates/foundya-merge",
+    "crates/foundya-fetch",
     "crates/foundya-http",
     "crates/foundya-engine-brave",
     "crates/foundya-engine-wikipedia",
@@ -30,6 +31,7 @@ foundya-ports = { path = "crates/foundya-ports" }
 foundya-testkit = { path = "crates/foundya-testkit" }
 foundya-merge = { path = "crates/foundya-merge" }
 foundya-http = { path = "crates/foundya-http" }
+foundya-fetch = { path = "crates/foundya-fetch" }
 foundya-engine-brave = { path = "crates/foundya-engine-brave" }
 foundya-engine-wikipedia = { path = "crates/foundya-engine-wikipedia" }
 foundya-core = { path = "crates/foundya-core" }

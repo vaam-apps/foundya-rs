@@ -11,6 +11,7 @@ publish.workspace = true
 
 [dependencies]
 foundya-domain.workspace = true
+foundya-fetch.workspace = true
 serde.workspace = true
 serde-saphyr.workspace = true
 thiserror.workspace = true

@@ -6,8 +6,9 @@ The CrateStack server of foundya-rs (CrateStack 0.21.1, `cratestack-api`: proced
 
 | Route | What |
 |---|---|
-| `POST /mcp` | the MCP tool `web_search` (Streamable HTTP, protocol `2026-07-28`) |
+| `POST /mcp` | the MCP tools `web_search` and `web_fetch` (Streamable HTTP, protocol `2026-07-28`) |
 | `POST /v1/$procs/webSearch` | the same procedure over REST; the body is `{"args": {"query": "…"}}` |
+| `POST /v1/$procs/webFetch` | `web_fetch` over REST; the body is `{"args": {"url": "https://…"}}`; the answer is `url`, `title`, `mediaType`, `text` (behind an untrusted line) and `cut` |
 | `GET /healthz`, `GET /readyz` | liveness; readiness (503 with no engine) |
 | `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue (RFC 9727, [ADR 0004](../../docs/architecture/09-architecture-decisions.md)), built once from `ServerOptions::catalog` by `cratestack::catalog::Catalog` (CrateStack 0.21.1) |
 
