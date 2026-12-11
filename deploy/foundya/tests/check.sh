@@ -44,7 +44,7 @@ printf 'Cargo.toml %s, Chart.yaml version %s, appVersion %s\n' "$cargo_version" 
 [ "$cargo_version" = "$app_version" ] || die "Chart.yaml appVersion $app_version is not Cargo.toml's $cargo_version"
 
 # name|values file (empty: the defaults)|render-check flags
-accepted="defaults||
+accepted="defaults|$here/values/callers.yaml|
 full|$here/values/full.yaml|--require-digest
 catalog|$here/values/catalog.yaml|
 netpol|$here/values/netpol.yaml|

@@ -151,6 +151,7 @@ async fn main() -> Result<()> {
                 extra_hosts: config.allowed_hosts.clone(),
                 caller: config.telemetry.caller.clone(),
                 catalog: config.catalog.clone(),
+                fetch: config.fetch.clone(),
             };
             let app = router(searcher, &options)?;
             let listener = tokio::net::TcpListener::bind(config.listen)

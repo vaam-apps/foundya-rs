@@ -9,11 +9,12 @@ use std::time::Duration;
 
 use cratestack::{CratestackContext, CratestackError};
 use foundya_core::{EngineStatus, Outcome, RerankStatus, SearchError, SearchOptions, Searcher};
-use foundya_domain::{Hops, InstanceId, Query};
+use foundya_domain::{Classify, ErrorClass, Hops, InstanceId, Query};
+use foundya_fetch::{FetchError, Fetcher};
 use foundya_telemetry::Instruments;
 
 use crate::generated::cratestack_schema::{
-    self, Cratestack, EngineReport, SearchHit, SearchResult, procedures,
+    self, Cratestack, EngineReport, FetchResult, SearchHit, SearchResult, procedures,
 };
 
 /// The procedure registry.
@@ -21,6 +22,7 @@ use crate::generated::cratestack_schema::{
 pub struct Procedures {
     pub(crate) searcher: Arc<Searcher>,
     pub(crate) instruments: Arc<Instruments>,
+    pub(crate) fetcher: Arc<Fetcher>,
 }
 
 fn bad(message: &str) -> CratestackError {
@@ -127,6 +129,37 @@ impl procedures::ProcedureRegistry for Procedures {
             }
             Err(SearchError::Loop) => Err(bad("hops: the request already visited this instance")),
             Err(SearchError::Invalid(_)) => Err(bad("hops: unusable")),
+        }
+    }
+
+    async fn web_fetch(
+        &self,
+        _db: &Cratestack,
+        _ctx: &CratestackContext,
+        args: procedures::web_fetch::Args,
+        _authorized: procedures::web_fetch::Authorized,
+    ) -> Result<procedures::web_fetch::Output, CratestackError> {
+        let key = _ctx
+            .auth_field("key")
+            .and_then(|key| match key {
+                cratestack::Value::String(key) => Some(key.as_str()),
+                _ => None,
+            })
+            .unwrap_or_default();
+        match self.fetcher.fetch(&args.args.url, key).await {
+            Ok(page) => Ok(FetchResult {
+                text: page.framed(),
+                url: page.url.to_string(),
+                mediaType: page.media_type,
+            }),
+            // The words are fixed and hold no address: they are the caller's to read.
+            Err(FetchError::Busy) => Err(CratestackError::TooManyRequests(
+                FetchError::Busy.to_string(),
+            )),
+            Err(error) => Err(match error.class() {
+                ErrorClass::Invalid => CratestackError::BadRequest(error.to_string()),
+                _ => CratestackError::Unavailable(error.to_string()),
+            }),
         }
     }
 }

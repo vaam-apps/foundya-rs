@@ -5,3 +5,11 @@ networkPolicy:
         matchLabels:
           app.kubernetes.io/name: another-agentic
           app.kubernetes.io/component: websearch
+  dns:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kube-system
+    podSelector:
+      matchLabels:
+        k8s-app: coredns
+  clusterCIDRs: [100.96.0.0/11, 100.64.0.0/13]

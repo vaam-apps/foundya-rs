@@ -29,6 +29,7 @@ fn app(engines: Vec<StubEngine>) -> Router {
         extra_hosts: vec![],
         caller: foundya_config::TelemetryConfig::default().caller,
         catalog: catalog_config(),
+        fetch: foundya_fetch::Policy::default(),
     };
     router(searcher, &options).unwrap()
 }
@@ -168,6 +169,47 @@ async fn rest_answers_merged_results_and_says_which_engine_failed() {
     assert_eq!(reports[1]["reason"], "captcha");
 }
 
+fn fetch(address: &str) -> http::Request<Body> {
+    http::Request::post("/v1/$procs/webFetch")
+        .header("content-type", "application/json")
+        .header("host", HOST)
+        .body(Body::from(json!({"args": {"url": address}}).to_string()))
+        .unwrap()
+}
+
+/// The page reader is on the MCP surface only, and what it refuses it refuses in words that hold no address.
+#[tokio::test]
+async fn webfetch_is_not_a_rest_route_and_mcp_refuses_a_private_address_or_a_cluster_name() {
+    let _ = rustls::crypto::ring::default_provider().install_default();
+    let app = app(two_engines());
+    // No route: the REST surface beside the search does not read pages.
+    let (status, _) = send(&app, fetch("https://example.com/")).await;
+    assert_eq!(status, 404);
+    for address in [
+        "http://169.254.169.254/latest/meta-data/",
+        "http://127.0.0.1:1/",
+        "http://[::1]/",
+        "http://10.96.0.1/",
+        "http://kubernetes/",
+        "http://foundya.search.svc.cluster.local:8080/readyz",
+        "file:///etc/passwd",
+    ] {
+        let params = meta(json!({"name": "web_fetch", "arguments": {"args": {"url": address}}}));
+        let (status, reply) = send(&app, mcp("tools/call", Some("web_fetch"), &params)).await;
+        assert_eq!(status, 200, "{address}: {reply}");
+        assert_eq!(
+            reply["result"]["isError"],
+            json!(true),
+            "{address}: {reply}"
+        );
+        let text = reply.to_string();
+        assert!(
+            !text.contains("169.254") && !text.contains("10.96") && !text.contains("kubernetes"),
+            "{text}"
+        );
+    }
+}
+
 #[tokio::test]
 async fn rest_refuses_a_bad_query_and_a_request_that_visited_us() {
     let app = app(two_engines());
@@ -185,13 +227,14 @@ async fn rest_refuses_a_bad_query_and_a_request_that_visited_us() {
 }
 
 #[tokio::test]
-async fn mcp_lists_the_one_tool_and_calls_it_without_a_credential() {
+async fn mcp_lists_the_two_tools_and_calls_one_of_them_without_a_credential() {
     let app = app(two_engines());
     let (status, listed) = send(&app, mcp("tools/list", None, &meta(json!({})))).await;
     assert_eq!(status, 200, "{listed}");
     let tools = listed["result"]["tools"].as_array().unwrap();
-    assert_eq!(tools.len(), 1);
-    assert_eq!(tools[0]["name"], "web_search");
+    let mut names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
+    names.sort_unstable();
+    assert_eq!(names, ["web_fetch", "web_search"]);
 
     let params =
         meta(json!({"name": "web_search", "arguments": {"args": {"query": "rust", "limit": 1}}}));

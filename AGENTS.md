@@ -5,7 +5,7 @@ the module map and the checks are in [README.agents.md](README.agents.md).
 
 ## What this is
 
-A small metasearch service in Rust: a CrateStack server with the MCP feature, exposing `web_search`. It fans a query out
+A small metasearch service in Rust: a CrateStack server with the MCP feature, exposing `web_search` and `web_fetch` (one page as text, `foundya-fetch`). It fans a query out
 to engines, merges by Reciprocal Rank Fusion, and reranks on demand with a model it does not host. The architecture is
 in [docs/architecture/](docs/architecture/README.md).
 

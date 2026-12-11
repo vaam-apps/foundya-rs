@@ -6,6 +6,11 @@ all-features = true
 [advisories]
 # Every vulnerability is an error. Unmaintained and unsound advisories fail for direct dependencies (the default).
 yanked = "deny"
+# chrono is unmaintained (published 2026): CrateStack 0.21.1 brings it, foundya names none of its types. Remove this line when
+# CrateStack moves to another time crate.
+ignore = [
+    { id = "RUSTSEC-2026-0543", reason = "chrono is unmaintained; it comes with cratestack-api 0.21.1, no fix to take here" },
+]
 
 [licenses]
 # The usual permissive licences. Anything else (copyleft, unknown, missing) fails until someone decides.

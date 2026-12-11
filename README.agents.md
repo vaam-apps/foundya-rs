@@ -43,6 +43,7 @@ For people: [README.md](README.md). Rules and commands: [AGENTS.md](AGENTS.md).
 | `foundya-testkit` | domain, ports, axum, tokio | `engine_conformance!`, `reranker_conformance!`, `cases.rs`, `StubEngine`, `StubReranker`, `StubServer` |
 | `foundya-merge` | domain, `url` | `normalize_url`, `fuse(&[Ranked], k)`, `DEFAULT_K` |
 | `foundya-http` | domain, `reqwest`, tokio, `url` | `client`, `Fetch::get`, `error_for_status`, `strip_html`, `USER_AGENT`, `MAX_BODY_BYTES` |
+| `foundya-fetch` | domain, `reqwest`, tokio, `url` | `Fetcher::fetch`, `Policy` (`refuse_ranges`, `refuse_names`), `Cidr`, `refusal`, `FetchError`, `Page`: one page as text, every name and address checked, redirects checked again |
 | `foundya-engine-brave` | http, ports | `BraveConfig` (refuses an empty key), `BraveEngine` |
 | `foundya-engine-wikipedia` | http, ports | `WikipediaConfig`, `WikipediaEngine` |
 | `foundya-core` | domain, ports, merge, tokio | `Searcher`, `Settings`, `EngineSlot`, `SearchOptions`, `Outcome`, `EngineReport`, `EngineStatus`, `RerankStatus`, `SearchError` |

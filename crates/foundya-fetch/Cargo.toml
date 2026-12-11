@@ -1,0 +1,25 @@
+[package]
+name = "foundya-fetch"
+description = "Reads one web page as text for the web_fetch tool: names and addresses checked before and after resolution, every redirect checked again, no credential of any kind, bounded in size and time."
+readme = "README.md"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+repository.workspace = true
+publish.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+foundya-domain.workspace = true
+reqwest.workspace = true
+thiserror.workspace = true
+tokio = { workspace = true, features = ["rt", "time"] }
+url.workspace = true
+
+[dev-dependencies]
+rustls.workspace = true
+tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "sync", "time"] }
+
+[lints]
+workspace = true

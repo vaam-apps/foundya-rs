@@ -49,6 +49,7 @@ fn app() -> Router {
         extra_hosts: vec![],
         caller: config.telemetry.caller,
         catalog: config.catalog,
+        fetch: config.fetch,
     };
     router(searcher, &options).unwrap()
 }

@@ -3,12 +3,14 @@ use std::sync::Arc;
 use cratestack::JsonCodec;
 use cratestack::axum::Router;
 use cratestack::axum::http::StatusCode;
-use cratestack::axum::middleware::from_fn_with_state;
+use cratestack::axum::middleware::{from_fn, from_fn_with_state};
+use cratestack::axum::response::IntoResponse;
 use cratestack::axum::routing::get;
 use cratestack::catalog::{Catalog, CatalogErrors, CatalogSection};
 use cratestack::mcp::{CredentialPresence, ProtectedResource, StreamableHttpServer};
 use foundya_config::CallerHeader;
 use foundya_core::Searcher;
+use foundya_fetch::{Fetcher, Policy};
 use foundya_telemetry::{CallerHeaders, Instruments};
 use url::Url;
 
@@ -44,6 +46,8 @@ pub struct ServerOptions {
     pub caller: Vec<CallerHeader>,
     /// What `/.well-known/api-catalog` lists (ADR 0004).
     pub catalog: CatalogSection,
+    /// What the page reader refuses beyond its built-in rule (the configuration's `fetch`).
+    pub fetch: Policy,
 }
 
 /// Where the REST procedures are mounted.
@@ -73,18 +77,30 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
     let registry = Procedures {
         searcher: Arc::clone(&searcher),
         instruments: Arc::clone(&instruments),
+        fetcher: Arc::new(Fetcher::new(options.fetch.clone())),
     };
     let db = cratestack_schema::Cratestack::builder().build();
 
-    // The REST procedures.
-    let rest = cratestack_schema::axum::router(
-        db,
-        registry.clone(),
-        (),
-        JsonCodec,
-        OpenAccess,
-        cratestack::DEFAULT_BODY_LIMIT_BYTES,
-    );
+    // The REST procedures. `webFetch` is MCP only: a route that makes this pod connect to a caller's address is not mounted
+    // beside the search, where nothing says who may use it.
+    let rest =
+        cratestack_schema::axum::router(
+            db,
+            registry.clone(),
+            (),
+            JsonCodec,
+            OpenAccess,
+            cratestack::DEFAULT_BODY_LIMIT_BYTES,
+        )
+        .layer(from_fn(
+            |request: cratestack::axum::extract::Request,
+             next: cratestack::axum::middleware::Next| async move {
+                if request.uri().path().ends_with("/webFetch") {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                next.run(request).await
+            },
+        ));
 
     // The MCP tool.
     let tools = cratestack_schema::mcp::tools(db, registry, ());

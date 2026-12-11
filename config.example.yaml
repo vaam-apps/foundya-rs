@@ -4,7 +4,7 @@ instance: foundya # this instance's name: what the mesh's visited set holds
 listen: 0.0.0.0:8080 # HOST and PORT, when set, replace the address and the port
 public_url: http://foundya.search.svc:8080/mcp # how clients reach /mcp; its host and port are the Host it accepts
 # allowed_hosts: [] # more Host values to accept
-log: info
+log: info # `debug` also logs the addresses web_fetch connects to
 
 limits:
   engine_timeout: 4s
@@ -23,6 +23,14 @@ limits:
 #     - {header: x-account-id, attribute: caller.account_id}
 #     - {header: x-edge-kind, attribute: caller.kind} # add `metric: true` to label the request metrics too
 #     - {header: x-request-id, attribute: http.request.header.x-request-id}
+
+# The page reader (`web_fetch`). Optional. It refuses every private, loopback, link-local, metadata and cluster name or
+# address by itself; list here what it cannot know: a pod or service range that is outside a private block, and domains.
+# fetch:
+#   refuse_ranges: [100.96.0.0/11, "fd00:10::/32"]
+#   refuse_names: [corp.example]
+#   max_concurrent: 8   # pages read at once, all callers together (1 to 64); more are answered "busy"
+#   max_per_caller: 2   # and for one caller, the value of the x-edge-sub header (1 to max_concurrent)
 
 # The public API catalogue at /.well-known/api-catalog (ADR 0004). Optional: without it the service lists /v1 and /mcp at
 # the origin of public_url. Keys are camelCase (baseUrl, serviceDoc, maxAgeSecs), as in cratestack-catalog. Set baseUrl when the service is reached at another origin.

@@ -14,3 +14,9 @@ config:
             type: text/html
         status:
           - href: /readyz
+
+networkPolicy:
+  allowFrom:
+    - podSelector:
+        matchLabels:
+          app.kubernetes.io/name: caller
