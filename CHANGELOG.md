@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.1](https://github.com/vaam-apps/foundya-rs/compare/v0.4.0...v0.4.1) (2026-12-11)
+
+
+### Bug Fixes
+
+* **ci:** the release's chart check names a caller, as the chart now requires ([#15](https://github.com/vaam-apps/foundya-rs/issues/15)) ([c5894c9](https://github.com/vaam-apps/foundya-rs/commit/c5894c93651a53d1b55059aa89eb9d35a7cfcda2))
+
 ## [0.4.0](https://github.com/vaam-apps/foundya-rs/compare/v0.3.0...v0.4.0) (2026-12-11)
 
 
