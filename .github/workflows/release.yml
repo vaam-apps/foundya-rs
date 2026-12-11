@@ -270,8 +270,9 @@ jobs:
       - name: Check the chart
         run: |
           set -euo pipefail
-          helm lint --strict "$CHART_DIR"
-          helm template foundya "$CHART_DIR" > "${RUNNER_TEMP}/render.yaml"
+          # The chart refuses an empty networkPolicy.allowFrom (the policy is on by default), so the check names a caller.
+          helm lint --strict "$CHART_DIR" -f "${CHART_DIR}/tests/values/callers.yaml"
+          helm template foundya "$CHART_DIR" -f "${CHART_DIR}/tests/values/callers.yaml" > "${RUNNER_TEMP}/render.yaml"
           sh "${CHART_DIR}/tests/render-check.sh" "${RUNNER_TEMP}/render.yaml" --require-digest
           version="$(sed -n 's/^version: *\([^ #"]*\) # x-release-please-version$/\1/p' "${CHART_DIR}/Chart.yaml" | head -1)"
           grep -qF "image: ${IMAGE}:${version}@${IMAGE_DIGEST}" "${RUNNER_TEMP}/render.yaml" || { echo "::error::the render does not pin ${IMAGE}:${version}@${IMAGE_DIGEST}"; exit 1; }
