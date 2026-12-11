@@ -177,11 +177,14 @@ fn fetch(address: &str) -> http::Request<Body> {
         .unwrap()
 }
 
-/// The page reader is on the service, and what it refuses it refuses in words that hold no address.
+/// The page reader is on the MCP surface only, and what it refuses it refuses in words that hold no address.
 #[tokio::test]
-async fn rest_and_mcp_refuse_a_page_on_a_private_address_or_a_cluster_name() {
+async fn webfetch_is_not_a_rest_route_and_mcp_refuses_a_private_address_or_a_cluster_name() {
     let _ = rustls::crypto::ring::default_provider().install_default();
     let app = app(two_engines());
+    // No route: the REST surface beside the search does not read pages.
+    let (status, _) = send(&app, fetch("https://example.com/")).await;
+    assert_eq!(status, 404);
     for address in [
         "http://169.254.169.254/latest/meta-data/",
         "http://127.0.0.1:1/",
@@ -189,24 +192,22 @@ async fn rest_and_mcp_refuse_a_page_on_a_private_address_or_a_cluster_name() {
         "http://10.96.0.1/",
         "http://kubernetes/",
         "http://foundya.search.svc.cluster.local:8080/readyz",
+        "file:///etc/passwd",
     ] {
-        let (status, answer) = send(&app, fetch(address)).await;
-        assert_eq!(status, 400, "{address}: {answer}");
-        let text = answer.to_string();
-        assert!(text.contains("Refused"), "{text}");
+        let params = meta(json!({"name": "web_fetch", "arguments": {"args": {"url": address}}}));
+        let (status, reply) = send(&app, mcp("tools/call", Some("web_fetch"), &params)).await;
+        assert_eq!(status, 200, "{address}: {reply}");
+        assert_eq!(
+            reply["result"]["isError"],
+            json!(true),
+            "{address}: {reply}"
+        );
+        let text = reply.to_string();
         assert!(
             !text.contains("169.254") && !text.contains("10.96") && !text.contains("kubernetes"),
             "{text}"
         );
     }
-    let (status, _) = send(&app, fetch("file:///etc/passwd")).await;
-    assert_eq!(status, 400);
-    let params = meta(
-        json!({"name": "web_fetch", "arguments": {"args": {"url": "http://169.254.169.254/"}}}),
-    );
-    let (status, reply) = send(&app, mcp("tools/call", Some("web_fetch"), &params)).await;
-    assert_eq!(status, 200, "{reply}");
-    assert_eq!(reply["result"]["isError"], json!(true), "{reply}");
 }
 
 #[tokio::test]

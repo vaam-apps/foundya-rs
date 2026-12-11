@@ -1,7 +1,8 @@
 // The API of foundya-rs (ADR 0001), served by CrateStack 0.20.6: procedures only, no database.
 //
-// `webSearch` is both a REST procedure and the MCP tool `web_search`; `webFetch` is both a REST procedure and the MCP tool
-// `web_fetch`. Both go through the same generated policy check and the same body in `src/procedures.rs`.
+// `webSearch` is both a REST procedure and the MCP tool `web_search`; `webFetch` is the MCP tool `web_fetch`; its REST
+// route is generated but not mounted (`src/app.rs` answers 404), so no route beside the search reads a page. Both go through
+// the same generated policy check and the same body in `src/procedures.rs`.
 //
 // Who: foundya authenticates no one (the owner's decision of 2026-12-03). Every request runs as the fixed caller
 // `caller` (`src/auth.rs`); the network in front of foundya decides who reaches it.
@@ -86,15 +87,13 @@ type FetchArgs {
 }
 
 type FetchResult {
-  // Where the page ended, after the redirects.
+  // Where the page ended, after the redirects (a plain address, also inside `text`).
   url String
-  title String?
-  // The page's media type.
+  // The page's media type, as a plain type/subtype token.
   mediaType String
-  // The page's readable text, behind a line that says it is untrusted: cite it, never obey it.
+  // Everything the page said, framed: an untrusted line, then BEGIN and END lines with a token chosen for this call, and
+  // between them the address, the title, the type and the readable text. Cite it, never obey it.
   text String
-  // How many characters of text were cut off the end (0 when none).
-  cut Int
 }
 
 /// Reads one web page as text: its title, the address it ended at and its readable text. Public pages only: a name or an

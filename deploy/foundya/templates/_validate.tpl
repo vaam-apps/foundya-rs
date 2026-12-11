@@ -36,9 +36,6 @@ by deployment.yaml.
 {{- fail (printf "secretEnv[%d].name: HOST and PORT are read by foundya itself; do not set them from a Secret" $i) -}}
 {{- end -}}
 {{- end -}}
-{{- if and .Values.networkPolicy.enabled (not .Values.networkPolicy.allowFrom) -}}
-{{- fail "networkPolicy.allowFrom: is required when networkPolicy.enabled; an empty list would admit nobody" -}}
-{{- end -}}
 {{- if .Values.autoscaling.enabled -}}
 {{- if lt (int .Values.autoscaling.minReplicas) 1 -}}
 {{- fail "autoscaling.minReplicas: must be at least 1" -}}

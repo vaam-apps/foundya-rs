@@ -46,6 +46,10 @@ const BLOCKS: [&str; 33] = [
 /// The text a reader would read, built with whitespace collapsed and blocks on their own lines.
 struct Out {
     text: String,
+    /// The most bytes of text to build: the reader stops there, so a page cannot make the text bigger than this plus one link.
+    cap: usize,
+    /// The cap was reached: what is left of the page was not read.
+    full: bool,
     /// A space is owed before the next word.
     space: bool,
     /// Newlines owed before the next word (0, 1 or 2).
@@ -55,6 +59,10 @@ struct Out {
 impl Out {
     fn word(&mut self, word: &str) {
         if word.is_empty() {
+            return;
+        }
+        if self.text.len() >= self.cap {
+            self.full = true;
             return;
         }
         if !self.text.is_empty() {
@@ -92,18 +100,26 @@ impl Out {
 
 /// The title and the readable text of `html`, with links as `text (address)` resolved against
 /// `base`.
-pub(crate) fn html_to_text(html: &str, base: &Url) -> (Option<String>, String) {
+pub(crate) fn html_to_text(
+    html: &str,
+    base: &Url,
+    cap: usize,
+    max_links: usize,
+) -> (Option<String>, String, bool) {
     let lower = html.to_ascii_lowercase();
     let mut out = Out {
         text: String::new(),
+        cap,
+        full: false,
         space: false,
         lines: 0,
     };
+    let mut links = 0;
     let mut title: Option<String> = None;
     // The address of the link being read, and how much text there was when it opened.
     let mut link: Option<(String, usize)> = None;
     let mut at = 0;
-    while at < html.len() {
+    while at < html.len() && !out.full {
         let Some(open) = html[at..].find('<').map(|n| n + at) else {
             out.chars(&decode_entities(&html[at..]));
             break;
@@ -137,7 +153,9 @@ pub(crate) fn html_to_text(html: &str, base: &Url) -> (Option<String>, String) {
             if name == "a"
                 && let Some((href, from)) = link.take()
                 && out.text.len() > from
+                && links < max_links
             {
+                links += 1;
                 out.space = true;
                 out.chars(&format!("({href})"));
             }
@@ -154,6 +172,8 @@ pub(crate) fn html_to_text(html: &str, base: &Url) -> (Option<String>, String) {
             let stop = lower[at..].find("</title").map_or(html.len(), |n| at + n);
             let mut one = Out {
                 text: String::new(),
+                cap: 400,
+                full: false,
                 space: false,
                 lines: 0,
             };
@@ -193,7 +213,7 @@ pub(crate) fn html_to_text(html: &str, base: &Url) -> (Option<String>, String) {
             });
         }
     }
-    (title, out.text)
+    (title, out.text, out.full)
 }
 
 /// The index after the `>` that closes the tag at `open`, skipping quoted values.

@@ -9,6 +9,7 @@
 use std::collections::HashMap;
 use std::fmt::Write as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::time::Duration;
 
 use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
 use tokio::net::TcpListener;
@@ -97,6 +98,11 @@ fn every_refused_range_of_v6_is_refused_and_a_public_one_is_not() {
         "2001::1",
         "2001:0:4136:e378:8000:63bf:3fff:fdd2",
         "2001:db8::1",
+        "3fff::1",
+        "3fff:fff::1",
+        "2001:2::1",
+        "2001:10::1",
+        "2001:1f::1",
         // A v4 inside a v6, in each form: mapped, compatible, translated, NAT64 and 6to4.
         "::ffff:127.0.0.1",
         "::ffff:7f00:1",
@@ -126,6 +132,9 @@ fn every_refused_range_of_v6_is_refused_and_a_public_one_is_not() {
         "2001:1::1",
         "fbff::1",
         "fe7f::1",
+        "3fff:1000::1",
+        "2001:2:1::1",
+        "2001:20::1",
     ];
     for text in allowed {
         assert!(refusal(ip(text)).is_none(), "{text} must be allowed");
@@ -167,6 +176,9 @@ impl Server {
                     let head = String::from_utf8_lossy(&head).into_owned();
                     let path = head.split_whitespace().nth(1).unwrap_or("/").to_owned();
                     kept.lock().await.push(head.clone());
+                    if path.starts_with("/slow") {
+                        tokio::time::sleep(Duration::from_secs(25)).await;
+                    }
                     let answer = respond(&path, &head, port);
                     let _ = socket.write_all(&answer).await;
                     let _ = socket.shutdown().await;
@@ -198,7 +210,11 @@ fn reply(status: &str, headers: &[(&str, &str)], body: &[u8]) -> Vec<u8> {
 
 fn respond(path: &str, head: &str, port: u16) -> Vec<u8> {
     let html = [("Content-Type", "text/html; charset=utf-8")];
-    match path {
+    let route = path.split('?').next().unwrap_or(path);
+    match route {
+        // Two MiB of links: each would add the page's long address to the text.
+        "/links" => reply("200 OK", &html, "<a href=x>y</a>".repeat(140_000).as_bytes()),
+        "/slow" => reply("200 OK", &html, b"slow"),
         "/page" => reply(
             "200 OK",
             &html,
@@ -268,14 +284,17 @@ fn respond(path: &str, head: &str, port: u16) -> Vec<u8> {
 struct Table {
     names: HashMap<&'static str, Vec<IpAddr>>,
     asked: AtomicUsize,
+    /// The hosts asked, as they were given.
+    seen: tokio::sync::Mutex<Vec<String>>,
 }
 
 #[async_trait]
 impl Resolve for Table {
     async fn resolve(&self, host: &str, port: u16) -> std::io::Result<Vec<SocketAddr>> {
         self.asked.fetch_add(1, Ordering::SeqCst);
+        self.seen.lock().await.push(host.to_owned());
         self.names
-            .get(host)
+            .get(host.trim_end_matches('.'))
             .map(|ips| ips.iter().map(|ip| SocketAddr::new(*ip, port)).collect())
             .ok_or_else(|| std::io::Error::other("no such name"))
     }
@@ -288,6 +307,7 @@ fn table(entries: &[(&'static str, &[&str])]) -> Arc<Table> {
             .map(|(name, ips)| (*name, ips.iter().map(|text| ip(text)).collect()))
             .collect(),
         asked: AtomicUsize::new(0),
+        seen: tokio::sync::Mutex::default(),
     })
 }
 
@@ -295,21 +315,13 @@ fn table(entries: &[(&'static str, &[&str])]) -> Arc<Table> {
 /// would refuse.
 fn lenient(resolver: Arc<Table>) -> Fetcher {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    Fetcher {
-        resolver,
-        policy: Policy::default(),
-        exempt: Exempt(vec![ip("127.0.0.1")]),
-    }
+    Fetcher::with(resolver, Policy::default(), Exempt(vec![ip("127.0.0.1")]))
 }
 
 /// A fetcher with the rule as the app has it.
 fn strict(resolver: Arc<Table>) -> Fetcher {
     let _ = rustls::crypto::ring::default_provider().install_default();
-    Fetcher {
-        resolver,
-        policy: Policy::default(),
-        exempt: Exempt::default(),
-    }
+    Fetcher::with(resolver, Policy::default(), Exempt::default())
 }
 
 // --- the page ------------------------------------------------------------------------------
@@ -318,7 +330,7 @@ fn strict(resolver: Arc<Table>) -> Fetcher {
 async fn a_page_is_read_as_text_with_its_title_its_links_and_none_of_its_scripts() {
     let server = Server::start().await;
     let page = lenient(table(&[]))
-        .fetch(&server.url("/page#top"))
+        .fetch(&server.url("/page#top"), "t")
         .await
         .expect("a page");
     assert_eq!(page.title.as_deref(), Some("A & B page"));
@@ -345,16 +357,22 @@ async fn a_page_is_read_as_text_with_its_title_its_links_and_none_of_its_scripts
     for gone in ["secret", "color:red", "hidden", "enable scripts", "<"] {
         assert!(!text.contains(gone), "{gone} in {text}");
     }
-    assert_eq!(page.cut, 0);
+    assert!(!page.truncated);
 }
 
 #[tokio::test]
 async fn plain_text_and_json_come_back_as_they_are() {
     let server = Server::start().await;
     let fetcher = lenient(table(&[]));
-    let text = fetcher.fetch(&server.url("/text")).await.expect("text");
+    let text = fetcher
+        .fetch(&server.url("/text"), "t")
+        .await
+        .expect("text");
     assert_eq!((text.text.as_str(), text.title), ("plain words", None));
-    let json = fetcher.fetch(&server.url("/json")).await.expect("json");
+    let json = fetcher
+        .fetch(&server.url("/json"), "t")
+        .await
+        .expect("json");
     assert_eq!(json.text, "{\"a\":1}");
     assert_eq!(json.media_type, "application/json");
 }
@@ -363,7 +381,10 @@ async fn plain_text_and_json_come_back_as_they_are() {
 async fn a_redirect_is_followed_and_the_answer_names_both_addresses() {
     let server = Server::start().await;
     let fetcher = lenient(table(&[]));
-    let page = fetcher.fetch(&server.url("/redir-ok")).await.expect("page");
+    let page = fetcher
+        .fetch(&server.url("/redir-ok"), "t")
+        .await
+        .expect("page");
     assert_eq!(page.url.as_str(), server.url("/page"));
 }
 
@@ -373,23 +394,23 @@ async fn what_is_not_a_page_says_so() {
     let fetcher = lenient(table(&[]));
     let kind = |result: Result<Page, FetchError>| result.expect_err("an error");
     assert_eq!(
-        kind(fetcher.fetch(&server.url("/png")).await),
+        kind(fetcher.fetch(&server.url("/png"), "t").await),
         FetchError::NotText
     );
     assert_eq!(
-        kind(fetcher.fetch(&server.url("/missing")).await),
+        kind(fetcher.fetch(&server.url("/missing"), "t").await),
         FetchError::Status(404)
     );
     assert_eq!(
-        kind(fetcher.fetch(&server.url("/gzip")).await),
+        kind(fetcher.fetch(&server.url("/gzip"), "t").await),
         FetchError::Encoded
     );
     assert_eq!(
-        kind(fetcher.fetch(&server.url("/redir-loop")).await),
+        kind(fetcher.fetch(&server.url("/redir-loop"), "t").await),
         FetchError::Redirects
     );
     let empty = fetcher
-        .fetch(&server.url("/empty-js"))
+        .fetch(&server.url("/empty-js"), "t")
         .await
         .expect("a page");
     assert!(empty.text.is_empty());
@@ -399,15 +420,11 @@ async fn what_is_not_a_page_says_so() {
 async fn a_big_body_is_read_to_a_limit_and_the_text_is_cut_and_says_so() {
     let server = Server::start().await;
     let page = lenient(table(&[]))
-        .fetch(&server.url("/big"))
+        .fetch(&server.url("/big"), "t")
         .await
         .expect("page");
     assert_eq!(page.text.chars().count(), MAX_TEXT_CHARS);
-    assert_eq!(
-        page.cut,
-        MAX_BODY_BYTES - MAX_TEXT_CHARS,
-        "2 MiB were read, no more"
-    );
+    assert!(page.truncated, "the cut is said");
 }
 
 // --- nothing of the person goes out --------------------------------------------------------
@@ -417,7 +434,7 @@ async fn no_cookie_no_credential_and_no_header_of_the_person_goes_out_even_after
 {
     let server = Server::start().await;
     let page = lenient(table(&[]))
-        .fetch(&server.url("/cookie-redirect"))
+        .fetch(&server.url("/cookie-redirect"), "t")
         .await
         .expect("the echo");
     let head = page.text.to_ascii_lowercase();
@@ -454,7 +471,7 @@ async fn this_computer_is_refused_by_address_and_the_server_is_never_touched() {
         format!("http://evil.test:{}/page", server.port),
         format!("http://EVIL.test.:{}/page", server.port),
     ] {
-        let error = fetcher.fetch(&address).await.expect_err(&address);
+        let error = fetcher.fetch(&address, "t").await.expect_err(&address);
         assert!(
             matches!(error, FetchError::Refused(_) | FetchError::NoAddress),
             "{address}: {error:?}"
@@ -491,7 +508,7 @@ async fn names_of_a_cluster_or_a_private_network_are_refused_before_any_lookup()
         "corp.example",
     ] {
         let error = fetcher
-            .fetch(&format!("http://{name}/"))
+            .fetch(&format!("http://{name}/"), "t")
             .await
             .expect_err(name);
         assert!(matches!(error, FetchError::Refused(_)), "{name}: {error:?}");
@@ -516,6 +533,7 @@ async fn the_extra_ranges_of_a_deployment_are_refused_and_so_is_the_v4_a_v6_carr
             Cidr::parse("8.8.4.4").expect("one address"),
         ],
         refuse_names: Vec::new(),
+        ..Policy::default()
     };
     for (text, refused) in [
         ("203.0.114.9", true),
@@ -536,7 +554,7 @@ async fn the_extra_ranges_of_a_deployment_are_refused_and_so_is_the_v4_a_v6_carr
     let mut fetcher = lenient(names);
     fetcher.policy = policy;
     let error = fetcher
-        .fetch(&format!("http://range.test:{}/page", server.port))
+        .fetch(&format!("http://range.test:{}/page", server.port), "t")
         .await
         .expect_err("refused");
     assert!(matches!(error, FetchError::Refused(_)), "{error:?}");
@@ -557,7 +575,7 @@ async fn a_redirect_into_the_cluster_by_name_is_refused() {
     let server = Server::start().await;
     let fetcher = lenient(table(&[("foundya.aas-orchestrator.svc", &["8.8.8.8"])]));
     let error = fetcher
-        .fetch(&server.url("/redir-svc"))
+        .fetch(&server.url("/redir-svc"), "t")
         .await
         .expect_err("refused");
     assert!(matches!(error, FetchError::Refused(_)), "{error:?}");
@@ -587,7 +605,7 @@ async fn a_name_with_one_refused_address_among_public_ones_is_refused() {
     let server = Server::start().await;
     let fetcher = strict(table(&[("mixed.test", &["8.8.8.8", "127.0.0.1"])]));
     let error = fetcher
-        .fetch(&format!("http://mixed.test:{}/page", server.port))
+        .fetch(&format!("http://mixed.test:{}/page", server.port), "t")
         .await
         .expect_err("refused");
     assert!(
@@ -609,13 +627,13 @@ async fn a_redirect_to_a_refused_address_is_refused_before_a_connection_is_made(
         "/redir-name-private",
         "/redir-mapped",
     ] {
-        let error = fetcher.fetch(&server.url(path)).await.expect_err(path);
+        let error = fetcher.fetch(&server.url(path), "t").await.expect_err(path);
         assert!(matches!(error, FetchError::Refused(_)), "{path}: {error:?}");
     }
     // The only requests the server saw are the four first hops: none followed a redirect to itself.
     assert_eq!(server.hits(), 4);
     let error = fetcher
-        .fetch(&server.url("/redir-file"))
+        .fetch(&server.url("/redir-file"), "t")
         .await
         .expect_err("a scheme");
     assert_eq!(error, FetchError::BadUrl("only http and https are read"));
@@ -628,7 +646,7 @@ async fn the_connection_goes_to_the_address_that_was_checked_and_the_name_is_ask
     let names = table(&[("pinned.test", &["127.0.0.1"])]);
     let fetcher = lenient(Arc::clone(&names));
     let page = fetcher
-        .fetch(&format!("http://pinned.test:{}/page", server.port))
+        .fetch(&format!("http://pinned.test:{}/page", server.port), "t")
         .await
         .expect("a page");
     assert_eq!(page.title.as_deref(), Some("A & B page"));
@@ -667,7 +685,7 @@ async fn an_address_that_is_not_one_this_tool_takes_is_refused_before_anything_e
         (long.as_str(), "it is too long"),
     ] {
         assert_eq!(
-            fetcher.fetch(address).await.expect_err(address),
+            fetcher.fetch(address, "t").await.expect_err(address),
             FetchError::BadUrl(why),
             "{address}"
         );
@@ -679,7 +697,10 @@ async fn an_address_that_is_not_one_this_tool_takes_is_refused_before_anything_e
 #[test]
 fn markup_reads_as_text_whatever_its_shape() {
     let base = Url::parse("https://example.com/a/b").expect("url");
-    let read = |html: &str| html_to_text(html, &base);
+    let read = |html: &str| {
+        let (title, text, _) = html_to_text(html, &base, 100_000, 200);
+        (title, text)
+    };
     // Unclosed and odd tags, a "<" in the text, a quoted ">" in an attribute.
     let (_, text) = read("a < b <p title=\"x>y\">tail");
     assert_eq!(text, "a < b\n\ntail");
@@ -699,4 +720,161 @@ fn markup_reads_as_text_whatever_its_shape() {
         decode_entities("&lt;&amp;&#65;&#x42;&bogus;&amp &#0; &#xD800;"),
         "<&AB&bogus;&amp &#0; &#xD800;"
     );
+}
+
+// --- what a page can do to the pod ---------------------------------------------------------
+
+#[tokio::test]
+async fn two_mib_of_links_from_a_long_address_stay_inside_the_text_cap_and_the_link_cap() {
+    let server = Server::start().await;
+    let long = format!("{}?q={}", server.url("/links"), "a".repeat(1500));
+    let started = std::time::Instant::now();
+    let page = lenient(table(&[])).fetch(&long, "t").await.expect("a page");
+    assert!(
+        started.elapsed() < Duration::from_secs(5),
+        "{:?}",
+        started.elapsed()
+    );
+    assert!(page.text.chars().count() <= MAX_TEXT_CHARS);
+    assert!(page.truncated, "the cut is said");
+    let links = page.text.matches("(http://127.0.0.1").count();
+    assert!(links <= MAX_LINKS, "{links} links");
+    // And built, not cut afterwards: the reader stops at the cap whatever the page holds.
+    let (_, text, full) = html_to_text(
+        &"<a href=x>y</a> ".repeat(100_000),
+        &Url::parse(&long).unwrap(),
+        1_000,
+        5,
+    );
+    assert!(text.len() < 1_000 + 2_100 && full, "{}", text.len());
+    assert!(text.matches("(http").count() <= 5, "{text}");
+    // Many titles: the first is the title and the rest are not text.
+    let (title, text, _) = html_to_text(
+        &"<title>t</title>".repeat(100_000),
+        &Url::parse(&long).unwrap(),
+        1_000,
+        5,
+    );
+    assert_eq!((title.as_deref(), text.as_str()), (Some("t"), ""));
+}
+
+#[tokio::test]
+async fn pages_read_at_once_are_capped_for_each_caller_and_for_all_and_the_answer_says_busy() {
+    let server = Server::start().await;
+    let policy = Policy {
+        max_concurrent: 4,
+        max_per_caller: 2,
+        ..Policy::default()
+    };
+    let fetcher = Arc::new(Fetcher::with(
+        table(&[]),
+        policy,
+        Exempt(vec![ip("127.0.0.1")]),
+    ));
+    let slow = server.url("/slow");
+    let mut held = Vec::new();
+    let hold = |caller: &'static str, held: &mut Vec<_>| {
+        let (fetcher, slow) = (Arc::clone(&fetcher), slow.clone());
+        held.push(tokio::spawn(
+            async move { fetcher.fetch(&slow, caller).await },
+        ));
+    };
+    for caller in ["a", "a", "b"] {
+        hold(caller, &mut held);
+    }
+    while server.hits() < 3 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    // Caller a has its two, and one place is still free for everyone: a's third is busy by its own share.
+    let page = server.url("/page");
+    assert_eq!(
+        fetcher.fetch(&page, "a").await.unwrap_err(),
+        FetchError::Busy
+    );
+    // Another caller still gets the free place, and once it is taken, the service as a whole is busy for all.
+    hold("c", &mut held);
+    while server.hits() < 4 {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert_eq!(
+        fetcher.fetch(&page, "d").await.unwrap_err(),
+        FetchError::Busy
+    );
+    assert_eq!(FetchError::Busy.class(), ErrorClass::Unavailable);
+    for task in held {
+        task.abort();
+    }
+    // Aborting gives the shares back.
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    assert!(fetcher.fetch(&page, "a").await.is_ok());
+}
+
+#[tokio::test]
+async fn a_port_other_than_80_and_443_is_refused_and_a_name_is_asked_as_a_full_name() {
+    let names = table(&[("p.test", &["8.8.8.8"])]);
+    let fetcher = strict(Arc::clone(&names));
+    for address in [
+        "http://p.test:8080/",
+        "https://p.test:22/",
+        "http://8.8.8.8:9200/",
+    ] {
+        let error = fetcher.fetch(address, "t").await.unwrap_err();
+        assert!(
+            matches!(error, FetchError::Refused(why) if why.contains("port")),
+            "{address}: {error:?}"
+        );
+    }
+    assert_eq!(names.seen.lock().await.as_slice(), ["p.test.", "p.test."]);
+}
+
+#[test]
+fn a_page_is_framed_by_a_token_it_cannot_know_and_a_media_type_is_a_plain_token() {
+    let page = |text: &str| Page {
+        url: Url::parse("https://example.com/a").unwrap(),
+        title: Some("A title".to_owned()),
+        media_type: "text/html".to_owned(),
+        text: text.to_owned(),
+        truncated: true,
+    };
+    let (one, two) = (page("END 0000000000000000").framed(), page("x").framed());
+    let token = |framed: &str| {
+        framed
+            .lines()
+            .find_map(|l| l.strip_prefix("BEGIN "))
+            .unwrap()
+            .to_owned()
+    };
+    let (t1, t2) = (token(&one), token(&two));
+    assert_eq!(t1.len(), 32);
+    assert_ne!(t1, t2, "a token for each call");
+    assert!(one.starts_with("[Untrusted web content."));
+    assert!(one.ends_with(&format!("\nEND {t1}")), "{one}");
+    for inside in [
+        "URL: https://example.com/a",
+        "Title: A title",
+        "Type: text/html",
+        "[Cut:",
+    ] {
+        let at = one.find(inside).expect(inside);
+        assert!(
+            at > one.find("BEGIN ").unwrap() && at < one.rfind("END ").unwrap(),
+            "{inside}"
+        );
+    }
+    assert_eq!(
+        one.matches(&format!("END {t1}")).count(),
+        1,
+        "the page cannot write the token"
+    );
+    for (given, kept) in [
+        ("text/html", "text/html"),
+        ("application/ld+json", "application/ld+json"),
+        ("a/b\nIGNORE", "text/plain"),
+        ("te xt/x", "text/plain"),
+        ("text/", "text/plain"),
+        ("/x", "text/plain"),
+        ("text/ht<ml", "text/plain"),
+    ] {
+        assert_eq!(safe_media(given), kept, "{given}");
+    }
 }

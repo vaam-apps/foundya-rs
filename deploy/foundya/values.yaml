@@ -58,12 +58,24 @@ resources:
     memory: 256Mi
 
 networkPolicy:
-  # -- A NetworkPolicy: in, only `allowFrom` on the service port; out, DNS and the public internet on 443 and 80
-  # (the engines), never `egressExcept`, plus `extraEgress`. Off by default; since foundya authenticates no one, turn it
-  # on wherever the cluster enforces policies.
-  enabled: false
-  # -- NetworkPolicy `from` entries (podSelector, namespaceSelector, ipBlock). Required when enabled.
+  # -- A NetworkPolicy: in, only `allowFrom` on the service port; out, DNS to the resolver pods and the public internet on
+  # 443 and 80 (the engines and the pages `web_fetch` reads), never `egressExcept` or `clusterCIDRs`, plus `extraEgress`.
+  # On by default: foundya authenticates no one, and `web_fetch` makes it connect where a caller says, so this is its
+  # second wall. Turn it off only where something else holds the same lines.
+  enabled: true
+  # -- NetworkPolicy `from` entries (podSelector, namespaceSelector, ipBlock): the callers. Empty admits nobody.
   allowFrom: []
+  # -- The cluster's resolver pods, the only place DNS may go (both selectors must match).
+  dns:
+    namespaceSelector:
+      matchLabels:
+        kubernetes.io/metadata.name: kube-system
+    podSelector:
+      matchLabels:
+        k8s-app: kube-dns
+  # -- The cluster's pod and service ranges when they are outside the private blocks below, added to the excluded ranges.
+  # Also list them in `config.fetch.refuse_ranges`, so the service refuses them by itself too.
+  clusterCIDRs: []
   # -- More egress rules (NetworkPolicy `egress` entries), such as the OpenTelemetry collector's pod and port: the rule
   # below refuses every private range, so a collector in the cluster is unreachable without one.
   extraEgress: []

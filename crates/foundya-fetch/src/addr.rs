@@ -80,8 +80,14 @@ fn refusal_v6(ip: Ipv6Addr) -> Option<&'static str> {
         () if s[0] == 0x0100 && s[1..4].iter().all(|x| *x == 0) => "a discard address",
         // 2001::/32, Teredo: it hides the v4 it tunnels to.
         () if s[0] == 0x2001 && s[1] == 0 => "a Teredo address",
-        // 2001:db8::/32.
-        () if s[0] == 0x2001 && s[1] == 0x0db8 => "a documentation address",
+        // 2001:db8::/32, and 3fff::/20, the second documentation block.
+        () if (s[0] == 0x2001 && s[1] == 0x0db8) || (s[0] == 0x3fff && s[1] & 0xf000 == 0) => {
+            "a documentation address"
+        }
+        // 2001:2::/48, benchmarking.
+        () if s[0] == 0x2001 && s[1] == 2 && s[2] == 0 => "a benchmarking address",
+        // 2001:10::/28, ORCHID, a retired range of non-routable identifiers.
+        () if s[0] == 0x2001 && s[1] & 0xfff0 == 0x0010 => "a retired ORCHID address",
         () => return None,
     })
 }
@@ -157,12 +163,27 @@ fn carried(ip: IpAddr) -> Option<Ipv4Addr> {
 }
 
 /// What a deployment adds to the built-in rule.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Policy {
     /// More ranges to refuse (the pod and service ranges that are not in a private block).
     pub refuse_ranges: Vec<Cidr>,
     /// More name suffixes to refuse, each matching the name itself and every name below it: `corp.example`.
     pub refuse_names: Vec<String>,
+    /// The most pages read at once, all callers together. More are answered "busy".
+    pub max_concurrent: usize,
+    /// The most pages one caller (the key the server derives from the request) reads at once.
+    pub max_per_caller: usize,
+}
+
+impl Default for Policy {
+    fn default() -> Self {
+        Self {
+            refuse_ranges: Vec::new(),
+            refuse_names: Vec::new(),
+            max_concurrent: 8,
+            max_per_caller: 2,
+        }
+    }
 }
 
 impl Policy {

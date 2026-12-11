@@ -103,6 +103,8 @@ struct RawFetch {
     refuse_ranges: Vec<String>,
     #[serde(default)]
     refuse_names: Vec<String>,
+    max_concurrent: Option<usize>,
+    max_per_caller: Option<usize>,
 }
 
 #[derive(Deserialize, Default)]
@@ -291,9 +293,23 @@ fn fetch(raw: RawFetch) -> Result<foundya_fetch::Policy, ConfigError> {
             ));
         }
     }
+    let defaults = foundya_fetch::Policy::default();
+    let max_concurrent = raw.max_concurrent.unwrap_or(defaults.max_concurrent);
+    let max_per_caller = raw.max_per_caller.unwrap_or(defaults.max_per_caller);
+    if !(1..=64).contains(&max_concurrent) {
+        return Err(invalid("fetch.max_concurrent", "must be 1 to 64"));
+    }
+    if !(1..=max_concurrent).contains(&max_per_caller) {
+        return Err(invalid(
+            "fetch.max_per_caller",
+            "must be 1 to fetch.max_concurrent",
+        ));
+    }
     Ok(foundya_fetch::Policy {
         refuse_ranges,
         refuse_names: raw.refuse_names,
+        max_concurrent,
+        max_per_caller,
     })
 }
 
@@ -502,12 +518,18 @@ engines:
         .unwrap();
         assert_eq!(c.fetch.refuse_ranges.len(), 2);
         assert_eq!(c.fetch.refuse_names, ["corp.example"]);
+        assert_eq!((c.fetch.max_concurrent, c.fetch.max_per_caller), (8, 2));
+        let c = with("  max_concurrent: 12\n  max_per_caller: 3\n").unwrap();
+        assert_eq!((c.fetch.max_concurrent, c.fetch.max_per_caller), (12, 3));
         for bad in [
             "  refuse_ranges: [\"10.0.0.0/33\"]\n",
             "  refuse_ranges: [nonsense]\n",
             "  refuse_names: [\"a b\"]\n",
             "  refuse_names: [\"\"]\n",
             "  allow: [x]\n",
+            "  max_concurrent: 0\n",
+            "  max_concurrent: 99\n",
+            "  max_concurrent: 4\n  max_per_caller: 5\n",
         ] {
             assert!(with(bad).is_err(), "{bad}");
         }

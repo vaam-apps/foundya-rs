@@ -24,9 +24,17 @@ it. Four rules stop that, each with a test (`crates/foundya-fetch`):
   unique-local, multicast, reserved, and the v4 inside a v6. One refused address refuses the name.
 - The connection goes to the address that was checked, never to the name again. A redirect is never followed by the
   client: each hop is checked the same way and fetched on its own connection.
-- No cookie, credential, proxy or caller header goes out.
+- No cookie, credential, proxy or caller header goes out. Only ports 80 and 443 are read.
+- At most `fetch.max_concurrent` pages are read at once. One caller gets `fetch.max_per_caller` of them. The caller is the
+  `x-edge-sub` header, and a caller can write another value, so the total is the guard. The answer is "busy". Name lookups are bounded too.
+- The page is read into text while it is built: at most 50,000 characters and 200 addresses of links, whatever the markup.
+- The answer frames what the page said between a `BEGIN` and an `END` line. Each call has its own token. The address,
+  title and type are inside the frame. The page cannot write the token, so it cannot end its own frame.
+- `web_fetch` is MCP only. The REST route is not mounted.
 
-The chart's NetworkPolicy is the second wall: its egress excludes every private range. Turn it on. Pod and service ranges
+The chart's NetworkPolicy is the second wall, and it is on by default. Ingress is `networkPolicy.allowFrom` only (empty
+admits nobody). Egress is DNS to the resolver pods only. It is also TCP 80 and 443 to anywhere but the private, shared, loopback,
+link-local, reserved and benchmarking ranges and `networkPolicy.clusterCIDRs`. Pod and service ranges
 that are not in a private block go in `fetch.refuse_ranges`, and your own domains in `fetch.refuse_names`
 (`config.example.yaml`). A page's text comes back under a line that says it is untrusted.
 

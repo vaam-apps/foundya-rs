@@ -29,6 +29,8 @@ limits:
 # fetch:
 #   refuse_ranges: [100.96.0.0/11, "fd00:10::/32"]
 #   refuse_names: [corp.example]
+#   max_concurrent: 8   # pages read at once, all callers together (1 to 64); more are answered "busy"
+#   max_per_caller: 2   # and for one caller, the value of the x-edge-sub header (1 to max_concurrent)
 
 # The public API catalogue at /.well-known/api-catalog (ADR 0004). Optional: without it the service lists /v1 and /mcp at
 # the origin of public_url. Keys are camelCase (baseUrl, serviceDoc, maxAgeSecs), as in cratestack-catalog. Set baseUrl when the service is reached at another origin.
