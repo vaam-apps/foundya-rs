@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.0](https://github.com/vaam-apps/foundya-rs/compare/v0.3.0...v0.4.0) (2026-12-11)
+
+
+### Features
+
+* web_fetch, one page as text, with the address rules of a service inside a cluster ([#13](https://github.com/vaam-apps/foundya-rs/issues/13)) ([f8d4cfc](https://github.com/vaam-apps/foundya-rs/commit/f8d4cfc0fcf8558b470646f58993c89340247c74))
+
 ## [0.3.0](https://github.com/vaam-apps/foundya-rs/compare/v0.2.0...v0.3.0) (2026-12-03)
 
 
