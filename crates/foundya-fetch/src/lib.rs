@@ -113,7 +113,7 @@ pub enum FetchError {
     /// The host's name, or an address it resolved to (the first address or a redirect's), is one the rule refuses. The
     /// words say why; the host is not repeated.
     Refused(&'static str),
-    /// More redirects than [`MAX_REDIRECTS`], or one with no usable place.
+    /// More redirects than five, or one with no usable place.
     Redirects,
     /// The server answered something other than a page.
     Status(u16),

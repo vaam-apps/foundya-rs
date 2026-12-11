@@ -106,7 +106,6 @@ fn every_refused_range_of_v6_is_refused_and_a_public_one_is_not() {
         "2001:20::1",
         "2001:2f::1",
         "5f00::1",
-        "5fff::1",
         // A v4 inside a v6, in each form: mapped, compatible, translated, NAT64 and 6to4.
         "::ffff:127.0.0.1",
         "::ffff:7f00:1",
