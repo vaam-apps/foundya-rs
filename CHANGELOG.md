@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.4.3](https://github.com/vaam-apps/foundya-rs/compare/v0.4.2...v0.4.3) (2026-12-26)
+
+
+### Bug Fixes
+
+* the search tool takes plain arguments and fails when no engine answered ([#19](https://github.com/vaam-apps/foundya-rs/issues/19)) ([db8154b](https://github.com/vaam-apps/foundya-rs/commit/db8154bae77d8b3ae3cf6668cf2c78bce2fc159e))
+
 ## [0.4.2](https://github.com/vaam-apps/foundya-rs/compare/v0.4.1...v0.4.2) (2026-12-11)
 
 
