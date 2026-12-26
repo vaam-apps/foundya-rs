@@ -35,6 +35,12 @@ sequenceDiagram
 5. **The answer.** The results, best first, and one report per engine. The MCP tool fails instead when there is no result
    and an engine did not answer: a model reads an empty list as "the web has nothing on this".
 
+## When an agent searches
+
+The description of `web_search` (`foundya.cstack`) tells the model when to call it, because a small model answers from
+memory otherwise. It names the questions that need a search and the ones that don't. Before you change the wording, try
+it on the smallest model you serve. Use questions of both kinds: a test keeps the two halves, not their effect.
+
 ## What an engine's report says
 
 | Status | Meaning |

@@ -88,7 +88,7 @@ procedure webSearch(args: SearchArgs): SearchResult
 /// @param language A language tag such as en or fr.
 procedure searchTool(query: String, limit: Int?, language: String?): SearchResult
   @allow(auth() != null)
-  @mcp(tool: "web_search", description: "Search the web. Returns merged, deduplicated results (url, title, snippet, the engines that found it) and a report per engine saying which answered and which did not, and why.")
+  @mcp(tool: "web_search", description: "Search the web. ALWAYS call this first, before you write an answer and without being asked, when the person asks about facts or for advice on them: what is best, what to buy, use or choose ('which laptop should I buy?'), how things compare ('X or Y?', 'X vs Y'), a person, company, product, tool or place, news, prices, versions or dates. Do it even for a subject you know well, and before you ask the person anything back: what you learned is old. Do not search for a greeting or small talk, for writing or changing a text, for maths, or for what this conversation already holds. Name the pages you used, with their links. Returns merged, deduplicated results (url, title, snippet, the engines that found it) and a report per engine saying which answered and which did not, and why.")
 
 type FetchResult {
   // Where the page ended, after the redirects (a plain address, also inside `text`).
