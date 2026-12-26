@@ -32,7 +32,8 @@ sequenceDiagram
    [its README](../crates/foundya-merge/README.md) has the formula.
 4. **The rerank.** Only when the caller sends `rerank: true`. Without a configured reranker, or when it fails, the
    merge's order stands.
-5. **The answer.** The results, best first, and one report per engine.
+5. **The answer.** The results, best first, and one report per engine. The MCP tool fails instead when there is no result
+   and an engine did not answer: a model reads an empty list as "the web has nothing on this".
 
 ## What an engine's report says
 

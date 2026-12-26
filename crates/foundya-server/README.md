@@ -6,9 +6,9 @@ The CrateStack server of foundya-rs (CrateStack 0.21.1, `cratestack-api`: proced
 
 | Route | What |
 |---|---|
-| `POST /mcp` | the MCP tools `web_search` and `web_fetch` (Streamable HTTP, protocol `2026-07-28`) |
-| `POST /v1/$procs/webSearch` | the same procedure over REST; the body is `{"args": {"query": "…"}}` |
-| `POST /v1/$procs/webFetch` | **not mounted** (404): `web_fetch` is MCP only. Its answer is `url`, `mediaType` (a plain token) and `text`, which holds the address, the title and the page between a `BEGIN` and an `END` line with a token chosen for the call |
+| `POST /mcp` | the MCP tools `web_search` and `web_fetch` (Streamable HTTP, protocol `2026-07-28`). Their arguments are plain values: `query`, `limit?`, `language?` and `url`. `web_search` answers with an error, not an empty list, when it found nothing and an engine did not answer |
+| `POST /v1/$procs/webSearch` | the search over REST; the body is `{"args": {"query": "…"}}` |
+| `POST /v1/$procs/fetchTool`, `searchTool` | **not mounted** (404): the tools are MCP only. Its answer is `url`, `mediaType` (a plain token) and `text`, which holds the address, the title and the page between a `BEGIN` and an `END` line with a token chosen for the call |
 | `GET /healthz`, `GET /readyz` | liveness; readiness (503 with no engine) |
 | `GET`, `HEAD /.well-known/api-catalog` | the public API catalogue (RFC 9727, [ADR 0004](../../docs/architecture/09-architecture-decisions.md)), built once from `ServerOptions::catalog` by `cratestack::catalog::Catalog` (CrateStack 0.21.1) |
 
