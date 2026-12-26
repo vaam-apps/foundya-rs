@@ -242,6 +242,14 @@ async fn mcp_lists_the_two_tools_and_calls_one_of_them_without_a_credential() {
         assert_eq!(schema["properties"][required]["type"], "string", "{schema}");
         assert!(!schema.to_string().contains("$ref"), "{schema}");
     }
+    // A small model searches by itself only when the tool says when to, and chats without a search only when it says when not to.
+    let search = tools.iter().find(|t| t["name"] == "web_search").unwrap();
+    let says = search["description"].as_str().unwrap();
+    assert!(
+        says.contains("before you write an answer and without being asked")
+            && says.contains("Do not search for a greeting or small talk"),
+        "{says}"
+    );
 
     let params = meta(json!({"name": "web_search", "arguments": {"query": "rust", "limit": 1}}));
     let (status, reply) = send(&app, mcp("tools/call", Some("web_search"), &params)).await;
