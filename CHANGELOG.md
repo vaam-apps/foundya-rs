@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.5.0](https://github.com/vaam-apps/foundya-rs/compare/v0.4.3...v0.5.0) (2026-12-26)
+
+
+### Features
+
+* **server:** tell a model when to search by itself ([#21](https://github.com/vaam-apps/foundya-rs/issues/21)) ([bc088ad](https://github.com/vaam-apps/foundya-rs/commit/bc088ad76f47febf1b667e1ee1b2a2bcf18336e3))
+
 ## [0.4.3](https://github.com/vaam-apps/foundya-rs/compare/v0.4.2...v0.4.3) (2026-12-26)
 
 
