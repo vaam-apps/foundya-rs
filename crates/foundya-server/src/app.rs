@@ -81,8 +81,8 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
     };
     let db = cratestack_schema::Cratestack::builder().build();
 
-    // The REST procedures. `webFetch` is MCP only: a route that makes this pod connect to a caller's address is not mounted
-    // beside the search, where nothing says who may use it.
+    // The REST procedures. The tools are MCP only: a route that makes this pod connect to a caller's address (`fetchTool`) is not
+    // mounted beside the search, where nothing says who may use it.
     let rest =
         cratestack_schema::axum::router(
             db,
@@ -95,14 +95,15 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
         .layer(from_fn(
             |request: cratestack::axum::extract::Request,
              next: cratestack::axum::middleware::Next| async move {
-                if request.uri().path().ends_with("/webFetch") {
+                let path = request.uri().path();
+                if path.ends_with("/fetchTool") || path.ends_with("/searchTool") {
                     return StatusCode::NOT_FOUND.into_response();
                 }
                 next.run(request).await
             },
         ));
 
-    // The MCP tool.
+    // The MCP tools.
     let tools = cratestack_schema::mcp::tools(db, registry, ());
     // CrateStack's builder takes the protected-resource metadata of an OAuth resource. foundya has no authorization
     // server and asks for no credential (`provider_decides` with a provider that accepts everyone), so the metadata

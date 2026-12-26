@@ -14,7 +14,7 @@ use foundya_fetch::{FetchError, Fetcher};
 use foundya_telemetry::Instruments;
 
 use crate::generated::cratestack_schema::{
-    self, Cratestack, EngineReport, FetchResult, SearchHit, SearchResult, procedures,
+    Cratestack, EngineReport, FetchResult, SearchArgs, SearchHit, SearchResult, procedures,
 };
 
 /// The procedure registry.
@@ -29,7 +29,7 @@ fn bad(message: &str) -> CratestackError {
     CratestackError::BadRequest(message.to_owned())
 }
 
-fn options(args: cratestack_schema::SearchArgs) -> Result<SearchOptions, CratestackError> {
+fn options(args: SearchArgs) -> Result<SearchOptions, CratestackError> {
     let query = Query::new(&args.query)
         .map_err(|_| bad("query: must be 1 to 400 characters without control characters"))?;
     let limit = args.limit.map_or(10, |l| usize::try_from(l).unwrap_or(10));
@@ -103,15 +103,37 @@ fn result(instance: &str, outcome: Outcome) -> SearchResult {
     }
 }
 
-impl procedures::ProcedureRegistry for Procedures {
-    async fn web_search(
-        &self,
-        _db: &Cratestack,
-        _ctx: &CratestackContext,
-        args: procedures::web_search::Args,
-        _authorized: procedures::web_search::Authorized,
-    ) -> Result<procedures::web_search::Output, CratestackError> {
-        let options = options(args.args)?;
+/// Why a search that has nothing to show is not an answer: an engine did not take part, so "nothing found" would be a claim nobody
+/// checked. `None` when there is a hit, or when every engine answered. The reasons are the engines' fixed phrases.
+fn not_answered(outcome: &Outcome) -> Option<String> {
+    if !outcome.hits.is_empty() {
+        return None;
+    }
+    let failed: Vec<String> = outcome
+        .engines
+        .iter()
+        .filter_map(|report| match &report.status {
+            EngineStatus::Failed(_, reason) => Some(format!("{}: {reason}", report.engine)),
+            EngineStatus::Answered(_) => None,
+        })
+        .collect();
+    if failed.is_empty() {
+        return None;
+    }
+    let what = if failed.len() == outcome.engines.len() {
+        "no search engine answered"
+    } else {
+        "nothing was found, and not every search engine answered"
+    };
+    Some(format!(
+        "The web search did not work: {what} ({}). Say so, and do not present an answer as searched.",
+        failed.join("; ")
+    ))
+}
+
+impl Procedures {
+    /// One search, with each engine's part recorded.
+    async fn search(&self, options: SearchOptions) -> Result<Outcome, CratestackError> {
         match self.searcher.search(options).await {
             Ok(outcome) => {
                 for report in &outcome.engines {
@@ -125,20 +147,60 @@ impl procedures::ProcedureRegistry for Procedures {
                     self.instruments
                         .engine(report.engine.as_str(), status, seconds);
                 }
-                Ok(result(self.searcher.settings().instance.as_str(), outcome))
+                Ok(outcome)
             }
             Err(SearchError::Loop) => Err(bad("hops: the request already visited this instance")),
             Err(SearchError::Invalid(_)) => Err(bad("hops: unusable")),
         }
     }
 
-    async fn web_fetch(
+    fn answer(&self, outcome: Outcome) -> SearchResult {
+        result(self.searcher.settings().instance.as_str(), outcome)
+    }
+}
+
+impl procedures::ProcedureRegistry for Procedures {
+    async fn web_search(
         &self,
         _db: &Cratestack,
         _ctx: &CratestackContext,
-        args: procedures::web_fetch::Args,
-        _authorized: procedures::web_fetch::Authorized,
-    ) -> Result<procedures::web_fetch::Output, CratestackError> {
+        args: procedures::web_search::Args,
+        _authorized: procedures::web_search::Authorized,
+    ) -> Result<procedures::web_search::Output, CratestackError> {
+        let outcome = self.search(options(args.args)?).await?;
+        Ok(self.answer(outcome))
+    }
+
+    async fn search_tool(
+        &self,
+        _db: &Cratestack,
+        _ctx: &CratestackContext,
+        args: procedures::search_tool::Args,
+        _authorized: procedures::search_tool::Authorized,
+    ) -> Result<procedures::search_tool::Output, CratestackError> {
+        let outcome = self
+            .search(options(SearchArgs {
+                query: args.query,
+                limit: args.limit,
+                language: args.language,
+                rerank: None,
+                hops: None,
+                budgetMs: None,
+            })?)
+            .await?;
+        if let Some(why) = not_answered(&outcome) {
+            return Err(CratestackError::Unavailable(why));
+        }
+        Ok(self.answer(outcome))
+    }
+
+    async fn fetch_tool(
+        &self,
+        _db: &Cratestack,
+        _ctx: &CratestackContext,
+        args: procedures::fetch_tool::Args,
+        _authorized: procedures::fetch_tool::Authorized,
+    ) -> Result<procedures::fetch_tool::Output, CratestackError> {
         let key = _ctx
             .auth_field("key")
             .and_then(|key| match key {
@@ -146,7 +208,7 @@ impl procedures::ProcedureRegistry for Procedures {
                 _ => None,
             })
             .unwrap_or_default();
-        match self.fetcher.fetch(&args.args.url, key).await {
+        match self.fetcher.fetch(&args.url, key).await {
             Ok(page) => Ok(FetchResult {
                 text: page.framed(),
                 url: page.url.to_string(),

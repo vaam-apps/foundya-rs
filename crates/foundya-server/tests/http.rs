@@ -170,10 +170,10 @@ async fn rest_answers_merged_results_and_says_which_engine_failed() {
 }
 
 fn fetch(address: &str) -> http::Request<Body> {
-    http::Request::post("/v1/$procs/webFetch")
+    http::Request::post("/v1/$procs/fetchTool")
         .header("content-type", "application/json")
         .header("host", HOST)
-        .body(Body::from(json!({"args": {"url": address}}).to_string()))
+        .body(Body::from(json!({"url": address}).to_string()))
         .unwrap()
 }
 
@@ -194,7 +194,7 @@ async fn webfetch_is_not_a_rest_route_and_mcp_refuses_a_private_address_or_a_clu
         "http://foundya.search.svc.cluster.local:8080/readyz",
         "file:///etc/passwd",
     ] {
-        let params = meta(json!({"name": "web_fetch", "arguments": {"args": {"url": address}}}));
+        let params = meta(json!({"name": "web_fetch", "arguments": {"url": address}}));
         let (status, reply) = send(&app, mcp("tools/call", Some("web_fetch"), &params)).await;
         assert_eq!(status, 200, "{address}: {reply}");
         assert_eq!(
@@ -235,9 +235,15 @@ async fn mcp_lists_the_two_tools_and_calls_one_of_them_without_a_credential() {
     let mut names: Vec<&str> = tools.iter().map(|t| t["name"].as_str().unwrap()).collect();
     names.sort_unstable();
     assert_eq!(names, ["web_fetch", "web_search"]);
+    // What a model fills in is at the top level: no wrapper object, no reference to follow.
+    for (name, required) in [("web_search", "query"), ("web_fetch", "url")] {
+        let schema = &tools.iter().find(|t| t["name"] == name).unwrap()["inputSchema"];
+        assert_eq!(schema["required"], json!([required]), "{schema}");
+        assert_eq!(schema["properties"][required]["type"], "string", "{schema}");
+        assert!(!schema.to_string().contains("$ref"), "{schema}");
+    }
 
-    let params =
-        meta(json!({"name": "web_search", "arguments": {"args": {"query": "rust", "limit": 1}}}));
+    let params = meta(json!({"name": "web_search", "arguments": {"query": "rust", "limit": 1}}));
     let (status, reply) = send(&app, mcp("tools/call", Some("web_search"), &params)).await;
     assert_eq!(status, 200, "{reply}");
     assert_eq!(reply["result"]["isError"], json!(false), "{reply}");
@@ -246,10 +252,49 @@ async fn mcp_lists_the_two_tools_and_calls_one_of_them_without_a_credential() {
     assert_eq!(structured["results"][0]["url"], "https://rust-lang.org/");
 }
 
+/// An empty list would read as "the web has nothing on this", and a model says so. The tool fails instead, in words that name what
+/// did not answer; an engine that answered with nothing, alone, is an honest empty list.
+#[tokio::test]
+async fn a_search_that_nothing_answered_is_an_error_to_read_and_an_empty_web_is_not() {
+    let params = meta(json!({"name": "web_search", "arguments": {"query": "rust"}}));
+    let call = || mcp("tools/call", Some("web_search"), &params);
+    let down = || StubEngine::failing("b", EngineError::Throttled("captcha"));
+    let nothing = || StubEngine::answering("a", vec![]);
+
+    let (_, reply) = send(&app(vec![down()]), call()).await;
+    assert_eq!(reply["result"]["isError"], json!(true), "{reply}");
+    let text = reply.to_string();
+    assert!(
+        text.contains("did not work: no search engine answered (b: captcha)"),
+        "{text}"
+    );
+
+    let (_, reply) = send(&app(vec![nothing(), down()]), call()).await;
+    assert_eq!(reply["result"]["isError"], json!(true), "{reply}");
+    assert!(
+        reply
+            .to_string()
+            .contains("nothing was found, and not every"),
+        "{reply}"
+    );
+
+    let (_, reply) = send(&app(vec![nothing()]), call()).await;
+    assert_eq!(reply["result"]["isError"], json!(false), "{reply}");
+
+    // REST keeps the report: its caller is a program.
+    let (status, answer) = send(
+        &app(vec![down()]),
+        rest(&json!({"args": {"query": "rust"}})),
+    )
+    .await;
+    assert_eq!(status, 200, "{answer}");
+    assert_eq!(answer["engines"][0]["status"], "throttled");
+}
+
 #[tokio::test]
 async fn mcp_refuses_a_foreign_host_and_a_foreign_origin() {
     let app = app(two_engines());
-    let params = meta(json!({"name": "web_search", "arguments": {"args": {"query": "rust"}}}));
+    let params = meta(json!({"name": "web_search", "arguments": {"query": "rust"}}));
     let mut wrong_host = mcp("tools/call", Some("web_search"), &params);
     wrong_host
         .headers_mut()
