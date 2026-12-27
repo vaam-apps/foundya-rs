@@ -1025,6 +1025,7 @@ dependencies = [
  "foundya-ports",
  "foundya-server",
  "foundya-telemetry",
+ "foundya-testkit",
  "rustls",
  "tokio",
  "tracing",

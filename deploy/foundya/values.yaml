@@ -55,7 +55,8 @@ resources:
     cpu: 50m
     memory: 64Mi
   limits:
-    memory: 256Mi
+    # The service, and one child of at most 192 MiB that reads a PDF.
+    memory: 384Mi
 
 networkPolicy:
   # -- A NetworkPolicy: in, only `allowFrom` on the service port; out, DNS to the resolver pods and the public internet on

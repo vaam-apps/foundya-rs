@@ -15,4 +15,7 @@ the file's `log`. With `telemetry.endpoint` set, spans, metrics and logs also go
 ([foundya-telemetry](../../crates/foundya-telemetry/README.md)). `serve` flushes them for at most 5 seconds on the way out.
 It warns at start that it authenticates no one. The process installs rustls's ring provider before any HTTP client exists.
 
+`serve` starts the same binary as `foundya read-pdf` for each PDF that `web_fetch` reads
+([foundya-pdf](../../crates/foundya-pdf/README.md)). That subcommand is hidden from the help.
+
 Tests: `cargo test -p foundya`.
