@@ -24,7 +24,8 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use async_trait::async_trait;
-use foundya_domain::{Classify, ErrorClass};
+use foundya_domain::{Classify, ErrorClass, PdfError};
+use foundya_ports::PdfReader;
 use tokio::sync::Semaphore;
 use url::{Host, Url};
 
@@ -51,6 +52,12 @@ const MAX_CALLER_KEYS: usize = 4096;
 
 const MAX_REDIRECTS: usize = 5;
 const MAX_BODY_BYTES: usize = 2 << 20;
+/// The most bytes of a PDF: a part of one is no PDF, so a longer one is refused.
+const MAX_PDF_BYTES: usize = 10 << 20;
+const PDF: &str = "application/pdf";
+const PDF_BEGINS: &[u8] = b"%PDF-";
+/// The most PDFs that are held at once, of all callers together.
+const MAX_PDFS: usize = 3;
 const CONNECT_TIMEOUT: Duration = Duration::from_secs(10);
 const REQUEST_TIMEOUT: Duration = Duration::from_secs(20);
 const TOTAL_TIMEOUT: Duration = Duration::from_secs(30);
@@ -119,6 +126,10 @@ pub enum FetchError {
     Status(u16),
     /// The page is not a text type.
     NotText,
+    /// A PDF of more than 10 MB.
+    LargePdf,
+    /// The PDF was not read.
+    Pdf(PdfError),
     /// The server used a content encoding this tool does not read.
     Encoded,
     /// It took too long.
@@ -145,8 +156,10 @@ impl std::fmt::Display for FetchError {
             ),
             Self::Status(code) => write!(f, "The server answered with status {code}, not a page."),
             Self::NotText => f.write_str(
-                "The address is not a text page. This tool reads HTML, plain text, Markdown, JSON and XML only.",
+                "The address is not a text page. This tool reads HTML, plain text, Markdown, JSON, XML and PDF only.",
             ),
+            Self::LargePdf => f.write_str("The PDF is larger than 10 MB, which is more than this tool reads."),
+            Self::Pdf(why) => why.fmt(f),
             Self::Encoded => f.write_str(
                 "The server sent the page in an encoding this tool does not read.",
             ),
@@ -168,8 +181,10 @@ impl Classify for FetchError {
             Self::BadUrl(_)
             | Self::Refused(_)
             | Self::NotText
+            | Self::LargePdf
             | Self::Encoded
             | Self::NoAddress => ErrorClass::Invalid,
+            Self::Pdf(why) => why.class(),
             Self::Redirects | Self::Status(_) | Self::Timeout | Self::Network | Self::Busy => {
                 ErrorClass::Unavailable
             }
@@ -190,6 +205,8 @@ pub struct Page {
     pub text: String,
     /// Whether the text was cut: the page held more than [`MAX_TEXT_CHARS`] characters of it.
     pub truncated: bool,
+    /// For a PDF: how many pages it has, and the page where the cut text goes on.
+    pub pages: Option<(u32, Option<u32>)>,
 }
 
 /// What a test may change; empty everywhere else. An address listed here passes the rule, so a test can reach its own
@@ -206,6 +223,9 @@ pub struct Fetcher {
     all: Arc<Semaphore>,
     /// One semaphore per caller key, made when first seen.
     callers: Arc<tokio::sync::Mutex<HashMap<String, Arc<Semaphore>>>>,
+    /// What reads a PDF; without it a PDF is not a text page.
+    pdf: Option<Arc<dyn PdfReader>>,
+    pdfs: Semaphore,
 }
 
 impl Fetcher {
@@ -219,10 +239,19 @@ impl Fetcher {
         Self {
             all: Arc::new(Semaphore::new(policy.max_concurrent.max(1))),
             callers: Arc::default(),
+            pdf: None,
+            pdfs: Semaphore::new(MAX_PDFS),
             resolver,
             policy,
             exempt,
         }
+    }
+
+    /// The same, reading PDFs with `reader`.
+    #[must_use]
+    pub fn with_pdf(mut self, reader: Arc<dyn PdfReader>) -> Self {
+        self.pdf = Some(reader);
+        self
     }
 
     /// A share for `key`, or `Busy`. Keys come from an unauthenticated header: this is fairness between callers who play
@@ -243,22 +272,27 @@ impl Fetcher {
         semaphore.try_acquire_owned().map_err(|_| FetchError::Busy)
     }
 
-    /// Reads `address`.
+    /// Reads `address`; a PDF from its page `from_page` on (1 is the first), which other pages do not have.
     ///
     /// # Errors
     /// [`FetchError`], with the reason.
-    pub async fn fetch(&self, address: &str, caller: &str) -> Result<Page, FetchError> {
+    pub async fn fetch(
+        &self,
+        address: &str,
+        caller: &str,
+        from_page: u32,
+    ) -> Result<Page, FetchError> {
         let _all = Arc::clone(&self.all)
             .try_acquire_owned()
             .map_err(|_| FetchError::Busy)?;
         let _share = self.share(caller).await?;
-        match tokio::time::timeout(TOTAL_TIMEOUT, self.run(address)).await {
+        match tokio::time::timeout(TOTAL_TIMEOUT, self.run(address, from_page)).await {
             Ok(done) => done,
             Err(_) => Err(FetchError::Timeout),
         }
     }
 
-    async fn run(&self, address: &str) -> Result<Page, FetchError> {
+    async fn run(&self, address: &str, from_page: u32) -> Result<Page, FetchError> {
         let mut url = parse(address)?;
         for hop in 0..=MAX_REDIRECTS {
             let addrs = self.checked(&url).await?;
@@ -280,9 +314,56 @@ impl Fetcher {
             if !status.is_success() {
                 return Err(FetchError::Status(status.as_u16()));
             }
-            return read(url, response).await;
+            return match media_type(&response).as_str() {
+                kind @ (PDF
+                | "application/x-pdf"
+                | "application/octet-stream"
+                | "binary/octet-stream") => self.read_pdf(url, response, kind, from_page).await,
+                _ => read(url, response).await,
+            };
         }
         Err(FetchError::Redirects)
+    }
+
+    /// The PDF `response` is. A server that names no better type than bytes may send one too: the first bytes say so.
+    async fn read_pdf(
+        &self,
+        url: Url,
+        mut response: reqwest::Response,
+        kind: &str,
+        from_page: u32,
+    ) -> Result<Page, FetchError> {
+        let reader = self.pdf.as_ref().ok_or(FetchError::NotText)?;
+        if encoded(&response) {
+            return Err(FetchError::Encoded);
+        }
+        let _held = self.pdfs.try_acquire().map_err(|_| FetchError::Busy)?;
+        let long = |bytes: u64| bytes > MAX_PDF_BYTES as u64;
+        if response.content_length().is_some_and(long) && kind == PDF {
+            return Err(FetchError::LargePdf);
+        }
+        let mut body: Vec<u8> = Vec::new();
+        while let Some(chunk) = response.chunk().await.map_err(|error| broke(&error))? {
+            body.extend_from_slice(&chunk);
+            if body.len() >= PDF_BEGINS.len() && !body.starts_with(PDF_BEGINS) {
+                return Err(FetchError::NotText);
+            }
+            if long(body.len() as u64) {
+                return Err(FetchError::LargePdf);
+            }
+        }
+        let read = reader
+            .read(body, from_page, MAX_TEXT_CHARS)
+            .await
+            .map_err(FetchError::Pdf)?;
+        Ok(Page {
+            url,
+            title: None,
+            media_type: PDF.to_owned(),
+            text: read.text,
+            truncated: read.next_page.is_some(),
+            pages: Some((read.pages, read.next_page)),
+        })
     }
 
     /// The addresses of `url`'s host, every one of them checked: one refused refuses the host.
@@ -383,29 +464,46 @@ async fn send(url: &Url, addrs: &[SocketAddr]) -> Result<reqwest::Response, Fetc
         })
 }
 
-/// The page `response` is, read up to the limits.
-async fn read(url: Url, mut response: reqwest::Response) -> Result<Page, FetchError> {
-    let headers = response.headers();
-    if headers
+/// Whether the server packed the body, which this tool does not unpack.
+fn encoded(response: &reqwest::Response) -> bool {
+    response
+        .headers()
         .get(reqwest::header::CONTENT_ENCODING)
         .and_then(|value| value.to_str().ok())
         .is_some_and(|encoding| {
             !encoding.trim().is_empty() && !encoding.trim().eq_ignore_ascii_case("identity")
         })
-    {
-        return Err(FetchError::Encoded);
-    }
-    let content_type = headers
+}
+
+fn content_type(response: &reqwest::Response) -> &str {
+    response
+        .headers()
         .get(reqwest::header::CONTENT_TYPE)
         .and_then(|value| value.to_str().ok())
         .unwrap_or("")
-        .to_owned();
-    let media_type = content_type
-        .split(';')
-        .next()
-        .unwrap_or("")
-        .trim()
-        .to_ascii_lowercase();
+}
+
+/// The media type the server names, in lower case and without parameters.
+fn media_type(response: &reqwest::Response) -> String {
+    let named = content_type(response).split(';').next().unwrap_or("");
+    named.trim().to_ascii_lowercase()
+}
+
+fn broke(error: &reqwest::Error) -> FetchError {
+    if error.is_timeout() {
+        FetchError::Timeout
+    } else {
+        FetchError::Network
+    }
+}
+
+/// The page `response` is, read up to the limits.
+async fn read(url: Url, mut response: reqwest::Response) -> Result<Page, FetchError> {
+    if encoded(&response) {
+        return Err(FetchError::Encoded);
+    }
+    let content_type = content_type(&response).to_owned();
+    let media_type = media_type(&response);
     // A server that names no type is read as HTML when it looks like it, below.
     if !media_type.is_empty() && !is_text(&media_type) {
         return Err(FetchError::NotText);
@@ -421,13 +519,7 @@ async fn read(url: Url, mut response: reqwest::Response) -> Result<Page, FetchEr
         })
         .unwrap_or_default();
     let mut body: Vec<u8> = Vec::new();
-    while let Some(chunk) = response.chunk().await.map_err(|error| {
-        if error.is_timeout() {
-            FetchError::Timeout
-        } else {
-            FetchError::Network
-        }
-    })? {
+    while let Some(chunk) = response.chunk().await.map_err(|error| broke(&error))? {
         let room = MAX_BODY_BYTES - body.len();
         body.extend_from_slice(&chunk[..chunk.len().min(room)]);
         if body.len() >= MAX_BODY_BYTES {
@@ -475,6 +567,7 @@ async fn read(url: Url, mut response: reqwest::Response) -> Result<Page, FetchEr
         media_type: safe_media(&media_type),
         text,
         truncated,
+        pages: None,
     })
 }
 
@@ -523,13 +616,23 @@ impl Page {
         if let Some(title) = &self.title {
             out.push_str(&format!("Title: {title}\n"));
         }
-        out.push_str(&format!("Type: {}\n\n", self.media_type));
-        if self.text.is_empty() {
+        out.push_str(&format!("Type: {}\n", self.media_type));
+        if let Some((pages, _)) = self.pages {
+            out.push_str(&format!("Pages: {pages}\n"));
+        }
+        out.push('\n');
+        if self.text.is_empty() && self.pages.is_some() {
+            out.push_str("(The PDF has no text that can be read. It may be a scan, which holds pictures of its pages.)");
+        } else if self.text.is_empty() {
             out.push_str("(The page has no readable text. It may need scripts to show its content, which are not run.)");
         } else {
             out.push_str(&self.text);
         }
-        if self.truncated {
+        if let Some((pages, Some(next))) = self.pages {
+            out.push_str(&format!(
+                "\n[Cut: the PDF has {pages} pages. Call again with page {next} for the rest.]"
+            ));
+        } else if self.truncated {
             out.push_str("\n[Cut: the page has more text than is returned.]");
         }
         out.push_str(&format!("\nEND {token}"));

@@ -3,13 +3,16 @@
 //! * [`Engine`]: something that answers a query with ranked results. A scraped site, an API, another foundya instance,
 //!   one day a local index.
 //! * [`Reranker`]: something that scores documents against a query. Off unless asked for.
+//! * [`PdfReader`]: something that takes the text out of a PDF.
 //!
-//! Both are object safe (`Arc<dyn Engine>`): the set of engines is configuration, not a type parameter.
+//! All are object safe (`Arc<dyn Engine>`): the set of engines is configuration, not a type parameter.
 
 use std::sync::Arc;
 
 use async_trait::async_trait;
-use foundya_domain::{EngineError, EngineId, Query, RawHit, RerankError, SearchRequest};
+use foundya_domain::{
+    EngineError, EngineId, PdfError, PdfText, Query, RawHit, RerankError, SearchRequest,
+};
 
 /// What kind of source an engine is. It decides nothing by itself; it is what reports and metrics say, and what the
 /// mesh needs to know (an `Upstream` spends a hop).
@@ -87,6 +90,28 @@ pub trait Reranker: Send + Sync {
         query: &Query,
         documents: &[RerankDocument<'_>],
     ) -> Result<Vec<f64>, RerankError>;
+}
+
+/// Takes the text out of a PDF that a stranger wrote.
+///
+/// The contract, which `foundya-testkit`'s `pdf_reader_conformance!` holds every adapter to:
+///
+/// * at most `max_chars` characters, from page `from_page` on (1 is the first), and `next_page` says where the rest begins;
+/// * a file that is no PDF is [`PdfError::Unreadable`], and a page after the last is [`PdfError::NoSuchPage`];
+/// * no file ends the service or takes its memory: one that would is [`PdfError::TooHard`].
+#[async_trait]
+pub trait PdfReader: Send + Sync {
+    /// Reads `pdf`.
+    ///
+    /// # Errors
+    ///
+    /// A [`PdfError`].
+    async fn read(
+        &self,
+        pdf: Vec<u8>,
+        from_page: u32,
+        max_chars: usize,
+    ) -> Result<PdfText, PdfError>;
 }
 
 #[async_trait]

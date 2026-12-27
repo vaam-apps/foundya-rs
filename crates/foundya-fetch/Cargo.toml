@@ -12,12 +12,14 @@ publish.workspace = true
 [dependencies]
 async-trait.workspace = true
 foundya-domain.workspace = true
+foundya-ports.workspace = true
 reqwest.workspace = true
 thiserror.workspace = true
 tokio = { workspace = true, features = ["rt", "time"] }
 url.workspace = true
 
 [dev-dependencies]
+foundya-testkit.workspace = true
 rustls.workspace = true
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "net", "io-util", "sync", "time"] }
 

@@ -41,7 +41,18 @@ enum Command {
         #[arg(long, short, default_value = DEFAULT_CONFIG)]
         config: PathBuf,
     },
+    /// Read a PDF from the standard input: what `serve` starts for each PDF, under fixed limits.
+    #[command(name = READ_PDF, hide = true)]
+    ReadPdf {
+        /// The page to begin at.
+        from_page: u32,
+        /// The most characters of text.
+        max_chars: usize,
+    },
 }
+
+/// The subcommand of the child process that reads a PDF.
+const READ_PDF: &str = "read-pdf";
 
 fn load(path: &PathBuf) -> Result<Config> {
     let yaml =
@@ -121,13 +132,25 @@ async fn shutdown() {
     tokio::select! { () = ctrl_c => {}, () = term => {} }
 }
 
-#[tokio::main]
-async fn main() -> Result<()> {
-    let cli = Cli::parse();
+fn main() -> Result<()> {
+    let command = Cli::parse().command;
+    // Before any thread, key or connection exists: the child sets its limits first.
+    if let Command::ReadPdf {
+        from_page,
+        max_chars,
+    } = command
+    {
+        return foundya_pdf::run_child(from_page, max_chars).map_err(Into::into);
+    }
+    tokio::runtime::Runtime::new()?.block_on(run(command))
+}
+
+async fn run(command: Command) -> Result<()> {
     // reqwest is built with `rustls-no-provider`: the process names the one provider, ring, before any client exists.
     // An `Err` only says a provider is already installed, which is fine; it is never propagated.
     let _ = rustls::crypto::ring::default_provider().install_default();
-    match cli.command {
+    match command {
+        Command::ReadPdf { .. } => Ok(()),
         Command::Check { config } => {
             let config = load(&config)?;
             searcher(&config)?;
@@ -152,6 +175,10 @@ async fn main() -> Result<()> {
                 caller: config.telemetry.caller.clone(),
                 catalog: config.catalog.clone(),
                 fetch: config.fetch.clone(),
+                pdf: Some(Arc::new(foundya_pdf::ChildReader::new(
+                    std::env::current_exe().context("this program's own path")?,
+                    vec![READ_PDF.to_owned()],
+                ))),
             };
             let app = router(searcher, &options)?;
             let listener = tokio::net::TcpListener::bind(config.listen)

@@ -3,16 +3,19 @@
 //!
 //! * [`engine_conformance!`] holds an [`Engine`](foundya_ports::Engine) to its contract; [`reranker_conformance!`] a
 //!   [`Reranker`](foundya_ports::Reranker).
+//! * [`pdf_reader_conformance!`] holds a [`PdfReader`](foundya_ports::PdfReader) to its contract, with PDFs that [`pdf`] writes.
 //! * [`StubEngine`] and [`StubReranker`] are scripted fakes for the core's tests.
 //! * [`StubServer`] is a server on `127.0.0.1` that answers what a test says and records what it was asked, so an
 //!   adapter is tested against bytes it parses, never against the network (agent guide, rule 8).
 
 mod cases;
 mod cell;
+mod pdf;
 mod stub_http;
 mod stubs;
 
 pub use cases::{QUERY, engine_cases, request, reranker_cases};
+pub use pdf::{pdf, pdf_reader_cases};
 pub use stub_http::{Recorded, StubResponse, StubServer};
 pub use stubs::{StubEngine, StubReranker};
 
@@ -83,4 +86,16 @@ macro_rules! reranker_conformance {
             }
         }
     };
+}
+
+/// Runs the conformance suite of [`PdfReader`](foundya_ports::PdfReader) against `reader`, one case after another. It is a
+/// block and not tests of its own: an adapter that starts its own program again needs a test without the harness.
+#[macro_export]
+macro_rules! pdf_reader_conformance {
+    ($reader:expr) => {{
+        let reader = $reader;
+        $crate::pdf_reader_cases::reads_every_page(&reader).await;
+        $crate::pdf_reader_cases::goes_on_where_it_was_cut(&reader).await;
+        $crate::pdf_reader_cases::refuses_what_is_not_there(&reader).await;
+    }};
 }

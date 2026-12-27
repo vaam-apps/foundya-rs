@@ -19,6 +19,7 @@ foundya-ports.workspace = true
 foundya-http.workspace = true
 foundya-core.workspace = true
 foundya-config.workspace = true
+foundya-pdf.workspace = true
 foundya-server.workspace = true
 foundya-telemetry.workspace = true
 foundya-engine-brave.workspace = true

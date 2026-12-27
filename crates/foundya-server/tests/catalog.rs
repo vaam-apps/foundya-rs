@@ -50,6 +50,7 @@ fn app() -> Router {
         caller: config.telemetry.caller,
         catalog: config.catalog,
         fetch: config.fetch,
+        pdf: None,
     };
     router(searcher, &options).unwrap()
 }
