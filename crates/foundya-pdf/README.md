@@ -10,6 +10,8 @@ its own reads it, under limits that the system enforces.
   core file. The parent ends it after 15 s. One child runs at a time; other PDFs wait.
 * A child that dies, runs out of a limit or answers nonsense is `PdfError::TooHard`. The service goes on.
 * The text is cut between pages, and `next_page` says where it goes on. Each page begins with a line `[Page N]`.
+* What holds no text is left out while the file is read: the structure tree and the bytes of pictures. A page drawn by more
+  than 2 MiB is not read, and its place says so.
 * No text recognition: a scan has no text, and the answer says so. A PDF with a password is `PdfError::Locked`.
 
 The parser is [`lopdf`](https://crates.io/crates/lopdf). The child is no full sandbox: it keeps the user, the files and the
