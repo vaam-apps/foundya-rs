@@ -54,7 +54,14 @@ async fn all() {
     let refused = reader.read(nested, 1, 100).await;
     assert!(refused.is_err(), "{refused:?}");
     // A file of the largest size a page reader sends, all of it one page's text.
-    let long = "word ".repeat(2 << 20);
+    let huge = "word ".repeat(2 << 20);
+    let read = reader.read(pdf(&[&huge, "end"]), 1, 50_000).await.unwrap();
+    assert_eq!(
+        read.text,
+        "[Page 1]\n(This page is too large to read.)\n\n[Page 2]\nend"
+    );
+    // The most text one page may have is cut, not refused.
+    let long = "word ".repeat(400_000);
     let read = reader.read(pdf(&[&long, "end"]), 1, 50_000).await.unwrap();
     assert_eq!(
         (read.text.chars().count(), read.next_page),
