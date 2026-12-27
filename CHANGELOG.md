@@ -1,5 +1,17 @@
 # Changelog
 
+## [0.6.0](https://github.com/vaam-apps/foundya-rs/compare/v0.5.0...v0.6.0) (2026-12-27)
+
+
+### Features
+
+* **fetch:** read a PDF page by page ([#23](https://github.com/vaam-apps/foundya-rs/issues/23)) ([0b96811](https://github.com/vaam-apps/foundya-rs/commit/0b96811279578bea9a862b988b6c54358594c69e))
+
+
+### Bug Fixes
+
+* **pdf:** read a long tagged PDF within the child's memory ([#25](https://github.com/vaam-apps/foundya-rs/issues/25)) ([8858836](https://github.com/vaam-apps/foundya-rs/commit/8858836a07698024c040c277b6f7f6ac07c7ee4c))
+
 ## [0.5.0](https://github.com/vaam-apps/foundya-rs/compare/v0.4.3...v0.5.0) (2026-12-26)
 
 
