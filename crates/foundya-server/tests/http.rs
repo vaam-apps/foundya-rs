@@ -30,6 +30,7 @@ fn app(engines: Vec<StubEngine>) -> Router {
         caller: foundya_config::TelemetryConfig::default().caller,
         catalog: catalog_config(),
         fetch: foundya_fetch::Policy::default(),
+        pdf: None,
     };
     router(searcher, &options).unwrap()
 }

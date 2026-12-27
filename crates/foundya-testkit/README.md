@@ -7,6 +7,7 @@ Conformance suites for foundya's ports, scripted fakes, and a loopback HTTP stub
   cases: at most `limit` hits, each with an `http(s)` URL; a stable `id`; an expired deadline is answered promptly and as
   `Unavailable`; a refusal is `Throttled`, never an empty `Ok`.
 * `reranker_conformance!(name, ok: <expr>)`: one finite score per document, in order; no documents is no scores.
+* `pdf_reader_conformance!(<expr>)`: the pages in order, a cut between pages that says where it goes on, no such page, and bytes that are no PDF. `pdf(&[&str])` writes a PDF with one text per page.
 * `StubEngine` (scripted hits or an error, an optional delay, counts and records its calls) and `StubReranker`
   (word overlap, or failing).
 * `StubServer::start(handler)`: a server on `127.0.0.1` on a free port; `handler(&Recorded) -> StubResponse` decides each

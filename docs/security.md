@@ -32,6 +32,16 @@ it. Four rules stop that, each with a test (`crates/foundya-fetch`):
   title and type are inside the frame. The page cannot write the token, so it cannot end its own frame.
 - `web_fetch` is MCP only. The REST route is not mounted.
 
+A PDF is a program for its reader, so a stranger's file could try to break the parser. Each one is read in a child process
+(`crates/foundya-pdf`):
+
+- The child gets the PDF and nothing else: no environment variable, so no key of an engine.
+- The system ends it at 192 MiB of memory or 10 s of processor time, and foundya after 15 s. The service goes on.
+- A PDF has at most 10 MiB. Three are held at once, and one is read at a time.
+- The child is no full sandbox. It keeps the user, the files and the network of the container. The parser is memory-safe
+  Rust, and the chart's container has no write access and no privileges.
+- The container needs room for the child beside the service: the chart's memory limit is 384 MiB.
+
 The chart's NetworkPolicy is the second wall, and it is on by default. Ingress is `networkPolicy.allowFrom` only (empty
 admits nobody). Egress is DNS to the resolver pods only. It is also TCP 80 and 443 to anywhere but the private, shared, loopback,
 link-local, reserved and benchmarking ranges and `networkPolicy.clusterCIDRs`. Pod and service ranges

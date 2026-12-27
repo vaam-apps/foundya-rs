@@ -96,6 +96,7 @@ async fn one_request_is_one_trace_with_the_caller_on_spans_and_logs_and_only_mar
             ],
             catalog,
             fetch: foundya_fetch::Policy::default(),
+            pdf: None,
         },
     )
     .unwrap();

@@ -6,6 +6,7 @@ members = [
     "crates/foundya-testkit",
     "crates/foundya-merge",
     "crates/foundya-fetch",
+    "crates/foundya-pdf",
     "crates/foundya-http",
     "crates/foundya-engine-brave",
     "crates/foundya-engine-wikipedia",
@@ -32,6 +33,7 @@ foundya-testkit = { path = "crates/foundya-testkit" }
 foundya-merge = { path = "crates/foundya-merge" }
 foundya-http = { path = "crates/foundya-http" }
 foundya-fetch = { path = "crates/foundya-fetch" }
+foundya-pdf = { path = "crates/foundya-pdf" }
 foundya-engine-brave = { path = "crates/foundya-engine-brave" }
 foundya-engine-wikipedia = { path = "crates/foundya-engine-wikipedia" }
 foundya-core = { path = "crates/foundya-core" }
@@ -59,6 +61,10 @@ opentelemetry = { version = "0.33.1", default-features = false, features = ["tra
 opentelemetry_sdk = { version = "0.33.1", default-features = false, features = ["trace", "metrics", "logs"] }
 opentelemetry-otlp = { version = "0.33.1", default-features = false, features = ["http-proto", "reqwest-blocking-client", "trace", "metrics", "logs"] }
 tracing-opentelemetry = { version = "0.34.0", default-features = false }
+# The text of a PDF. *Verified 2026-12-27*: MIT, 0.48.0 of 2026-12-04, on crates.io since 2016. No default features: no rayon, no clock.
+lopdf = { version = "0.48.0", default-features = false }
+# The limits that the PDF reader's child process sets for itself, without `unsafe` here.
+rustix = { version = "1.1.6", default-features = false, features = ["std", "process"] }
 # reqwest 0.13, as CrateStack's client builds it: rustls with no provider of its own; `foundya` installs ring.
 reqwest = { version = "0.13.5", default-features = false, features = ["rustls-no-provider", "http2", "gzip", "charset"] }
 rustls = { version = "0.23.46", default-features = false, features = ["ring", "std"] }

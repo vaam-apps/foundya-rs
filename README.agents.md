@@ -38,19 +38,20 @@ For people: [README.md](README.md). Rules and commands: [AGENTS.md](AGENTS.md).
 
 | Crate | Depends on | Holds |
 |---|---|---|
-| `foundya-domain` | `serde`, `thiserror` | `request.rs`: `Query` (1 to 400 chars, no control chars), `SearchRequest` (limit clamped 1 to 50), `Hops` (`new`, `from_parts`, `has_visited`, `entered`, `next_hop`; at most 16 visited, no repeats), `Deadline` (`after(now, budget)`, `left(now)`). `hits.rs`: `RawHit`, `Hit`. `ids.rs`: `EngineId`, `InstanceId` (`[a-z0-9_-]`, 1 to 40). `secret.rs`: `Secret` (redacted `Debug`/`Display`, `expose`). `error.rs`: `ErrorClass`, `Classify`, `EngineError`, `RerankError`, `InvalidInput` |
-| `foundya-ports` | domain, `async-trait` | `Engine` (`id`, `kind`, `search`), `EngineKind`, `Reranker` (`rerank(query, &[RerankDocument])`); each also for `Arc<T>` |
-| `foundya-testkit` | domain, ports, axum, tokio | `engine_conformance!`, `reranker_conformance!`, `cases.rs`, `StubEngine`, `StubReranker`, `StubServer` |
+| `foundya-domain` | `serde`, `thiserror` | `request.rs`: `Query` (1 to 400 chars, no control chars), `SearchRequest` (limit clamped 1 to 50), `Hops` (`new`, `from_parts`, `has_visited`, `entered`, `next_hop`; at most 16 visited, no repeats), `Deadline` (`after(now, budget)`, `left(now)`). `hits.rs`: `RawHit`, `Hit`. `ids.rs`: `EngineId`, `InstanceId` (`[a-z0-9_-]`, 1 to 40). `secret.rs`: `Secret` (redacted `Debug`/`Display`, `expose`). `error.rs`: `ErrorClass`, `Classify`, `EngineError`, `RerankError`, `InvalidInput`. `pdf.rs`: `PdfText`, `PdfError` |
+| `foundya-ports` | domain, `async-trait` | `Engine` (`id`, `kind`, `search`), `EngineKind`, `Reranker` (`rerank(query, &[RerankDocument])`); each also for `Arc<T>`; `PdfReader` (`read(pdf, from_page, max_chars)`) |
+| `foundya-testkit` | domain, ports, axum, tokio | `engine_conformance!`, `reranker_conformance!`, `pdf_reader_conformance!`, `cases.rs`, `pdf` (writes a PDF for a test), `StubEngine`, `StubReranker`, `StubServer` |
 | `foundya-merge` | domain, `url` | `normalize_url`, `fuse(&[Ranked], k)`, `DEFAULT_K` |
 | `foundya-http` | domain, `reqwest`, tokio, `url` | `client`, `Fetch::get`, `error_for_status`, `strip_html`, `USER_AGENT`, `MAX_BODY_BYTES` |
-| `foundya-fetch` | domain, `reqwest`, tokio, `url` | `Fetcher::fetch`, `Policy` (`refuse_ranges`, `refuse_names`), `Cidr`, `refusal`, `FetchError`, `Page`: one page as text, every name and address checked, redirects checked again |
+| `foundya-pdf` | domain, ports, `lopdf`, `rustix`, tokio | `ChildReader` (the `PdfReader` adapter), `run_child`: a PDF's text, read in a child process with fixed limits |
+| `foundya-fetch` | domain, ports, `reqwest`, tokio, `url` | `Fetcher::fetch`, `Fetcher::with_pdf`, `Policy` (`refuse_ranges`, `refuse_names`), `Cidr`, `refusal`, `FetchError`, `Page`: one page as text, every name and address checked, redirects checked again |
 | `foundya-engine-brave` | http, ports | `BraveConfig` (refuses an empty key), `BraveEngine` |
 | `foundya-engine-wikipedia` | http, ports | `WikipediaConfig`, `WikipediaEngine` |
 | `foundya-core` | domain, ports, merge, tokio | `Searcher`, `Settings`, `EngineSlot`, `SearchOptions`, `Outcome`, `EngineReport`, `EngineStatus`, `RerankStatus`, `SearchError` |
 | `foundya-config` | domain, `serde-saphyr` | `Config::parse(yaml, &env)`, `EngineConfig`, `Limits`, `TelemetryConfig`, `CallerHeader`, `ConfigError` |
 | `foundya-telemetry` | config, `opentelemetry*`, `tracing-opentelemetry` | `install` (subscriber, OTLP exporters, propagator), `Guard`, `CallerHeaders`, `Caller`, `attach`, `parent`, `Instruments`, `LogLayer` |
 | `foundya-server` | core, config, telemetry, `cratestack` | `schema/foundya.cstack`, `generated`, `procedures.rs`, `auth.rs` (`OpenAccess`), `telemetry.rs` (the request middleware), `app.rs` (`router`, `ServerOptions`) |
-| `bin/foundya` | everything | `serve`, `check` |
+| `bin/foundya` | everything | `serve`, `check`, and the hidden `read-pdf` |
 
 Arrows point inward: adapters and the core depend on the ports; the ports bind the domain; the domain depends on nothing of the
 workspace.

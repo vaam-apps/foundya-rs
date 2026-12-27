@@ -11,6 +11,7 @@ use cratestack::mcp::{CredentialPresence, ProtectedResource, StreamableHttpServe
 use foundya_config::CallerHeader;
 use foundya_core::Searcher;
 use foundya_fetch::{Fetcher, Policy};
+use foundya_ports::PdfReader;
 use foundya_telemetry::{CallerHeaders, Instruments};
 use url::Url;
 
@@ -34,7 +35,7 @@ pub enum ServerError {
 }
 
 /// What the server needs beyond the searcher.
-#[derive(Clone, Debug)]
+#[derive(Clone)]
 pub struct ServerOptions {
     /// The URL clients reach the MCP endpoint at, such as `http://foundya.search.svc:8080/mcp`. Its host and port are the
     /// `Host` the endpoint accepts (a DNS-rebinding guard), and the `resource` of the MCP metadata.
@@ -48,6 +49,8 @@ pub struct ServerOptions {
     pub catalog: CatalogSection,
     /// What the page reader refuses beyond its built-in rule (the configuration's `fetch`).
     pub fetch: Policy,
+    /// What reads a PDF for the page reader. Without it a PDF is refused as no text page.
+    pub pdf: Option<Arc<dyn PdfReader>>,
 }
 
 /// Where the REST procedures are mounted.
@@ -74,10 +77,14 @@ pub fn router(searcher: Arc<Searcher>, options: &ServerOptions) -> Result<Router
     let origin = format!("{}://{authority}", options.public_url.scheme());
 
     let instruments = Arc::new(Instruments::new());
+    let mut fetcher = Fetcher::new(options.fetch.clone());
+    if let Some(pdf) = &options.pdf {
+        fetcher = fetcher.with_pdf(Arc::clone(pdf));
+    }
     let registry = Procedures {
         searcher: Arc::clone(&searcher),
         instruments: Arc::clone(&instruments),
-        fetcher: Arc::new(Fetcher::new(options.fetch.clone())),
+        fetcher: Arc::new(fetcher),
     };
     let db = cratestack_schema::Cratestack::builder().build();
 

@@ -208,7 +208,12 @@ impl procedures::ProcedureRegistry for Procedures {
                 _ => None,
             })
             .unwrap_or_default();
-        match self.fetcher.fetch(&args.url, key).await {
+        let from_page = match args.page.map(u32::try_from) {
+            None => 1,
+            Some(Ok(page)) if page > 0 => page,
+            Some(_) => return Err(bad("page: must be 1 or more")),
+        };
+        match self.fetcher.fetch(&args.url, key, from_page).await {
             Ok(page) => Ok(FetchResult {
                 text: page.framed(),
                 url: page.url.to_string(),
